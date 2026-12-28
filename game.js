@@ -1366,7 +1366,25 @@
   }
 
   /* ---------- 事件绑定 ---------- */
+  function lockTextGestures() {
+    // 移动端长按会触发选中/放大镜/系统菜单（iOS 放大条纹、微信「拷贝·搜一搜」），统一拦掉
+    const stop = (e) => { e.preventDefault(); };
+    document.addEventListener('contextmenu', stop, true);
+    document.addEventListener('selectstart', stop, true);
+    document.addEventListener('dragstart', stop, true);
+    document.addEventListener('gesturestart', stop, true);
+    document.addEventListener('gesturechange', stop, true);
+    document.addEventListener('dblclick', (e) => { if (e.target.closest && e.target.closest('canvas')) e.preventDefault(); }, true);
+    // iOS Safari 的缩放会先发 touchmove（多指），用 passive:false 拦住；单指操作不受影响
+    document.addEventListener('touchmove', (e) => {
+      if (e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+    // 长按图片/按钮不弹菜单
+    document.addEventListener('longpress', stop, true);
+  }
+
   function bindEvents() {
+    lockTextGestures();
     window.addEventListener('blur',()=>release());
     document.querySelector('.view-ctrls').addEventListener('click',e=>{
       if(state.patch) { e.stopPropagation();toast('请先撕完鼻贴'); }

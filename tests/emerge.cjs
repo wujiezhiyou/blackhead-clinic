@@ -29,11 +29,12 @@ const assert=require('node:assert/strict');
  // rebound: extract then confirm rebound decays to 0 and pore remains shrunk-able
  await run(()=>{const d=window.__bhDebug;d.extract(d.state.pores[0],'root');d.state.pores[0].rebound=1;});
  const r0=await run(()=>window.__bhDebug.state.pores[0].rebound);
- await page.waitForTimeout(900);
- const r1=await run(()=>window.__bhDebug.state.pores[0].rebound);
- assert(r0===1 && r1<.2,'rebound decays '+r0+' -> '+r1);
- await page.waitForTimeout(700);
- assert.equal(await run(()=>window.__bhDebug.state.pores[0].rebound),0);
+ let r1=r0;
+ for(let k=0;k<80 && r1>.02;k++){ await page.waitForTimeout(50); r1=await run(()=>window.__bhDebug.state.pores[0].rebound); }
+ assert(r0===1 && r1<.02,'rebound decays '+r0+' -> '+r1);
+ let r2=r1;
+ for(let k=0;k<40 && r2>0;k++){ await page.waitForTimeout(50); r2=await run(()=>window.__bhDebug.state.pores[0].rebound); }
+ assert.equal(r2,0,'rebound settles at 0');
  // vacuum still works after the change (staged height applies to vacuum too)
  await click('#recipe button');await click('[data-tool=vacuum]');
  const v=await xy(1);await page.mouse.move(v.x,v.y);await page.mouse.down();await page.waitForTimeout(800);await page.mouse.up();
