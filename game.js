@@ -370,6 +370,7 @@
   function extractPore(p, mode) {
     if (p.extracted) return;
     p.extracted = true;
+    p.rebound = 1;
 
     p.progress = 0;
     p.remaining=0;
@@ -710,6 +711,8 @@
     contact.force += ((active ? (tool==='ring'?Math.min(1,.24+input.hold*.95):1) : 0)-contact.force)*(1-Math.exp(-dt*(active ? 5 : 13)));
     for (const p of state.pores) {
       if(!p.busy) p.progress=Math.max(0,p.progress-dt*2);
+      if(p.rebound>0) p.rebound=Math.max(0,p.rebound-dt*1.9);
+      if(p.busy) p.clock=(p.clock||0)+dt;
       p.busy=false;
       for(const d of p.debris) d.age+=dt;
       p.red = Math.max(0,p.red-dt*.066);
@@ -995,19 +998,33 @@
         ctx.translate(x-r*.08,y-r*.16);ctx.rotate(p.seed-.5);
         ctx.drawImage(poreStamp(5,Math.floor(p.seed*8)),-r,-r,2*r,2*r);ctx.restore();continue;
       }
-      const size=p.extracted?r*(.74-.47*p.shrunk):r*(p.broken ? .73:1);
+      const press=['press','ring'].includes(state.tool), v=p.progress;
+      const size=p.extracted?r*(.74+.34*(p.rebound||0)-.47*p.shrunk):r*(p.broken ? .73:1);
       const tone=p.extracted?-1:capTone(p);
       const variant=Math.floor(p.seed*71)%8;
+      if(p.extracted && p.rebound>.01) {
+        ctx.globalAlpha=Math.min(1,p.rebound)*.5;glow(ctx,x,y,r*2.2,r*1.9,'#ff9d8a99');ctx.globalAlpha=1;
+      }
+      if(!p.extracted && v>.01) {
+        // The pinch raises a small mound; the pore mouth pulls open and blanches.
+        const lift=press ? (.4+.6*contact.force)*v : v;
+        glow(ctx,x,y-size*.75,size*(1.75+.8*lift),size*(1.45+.6*lift),'#fff5e3b0');
+        glow(ctx,x,y+size*.62,size*(1.7+.7*lift),size*(.7+.34*lift),'#9c432c4d');
+        glow(ctx,x,y,size*(1.5+.55*lift),size*(1.45+.5*lift),'#ffe6d36b');
+      }
       ctx.save();ctx.translate(x,y);ctx.rotate(.68*Math.sin(variant*2+p.x*6));
-      ctx.scale((.75+variant*.043)*Math.cos(state.view.angle*.84),1.08);
+      const open=1+Math.min(.46,v*.52);
+      ctx.scale((.75+variant*.043)*Math.cos(state.view.angle*.84)*(p.extracted?1:open),1.08);
       ctx.drawImage(poreStamp(tone,variant),-size*2.5,-size*2.5,size*5,size*5);ctx.restore();
       if(!p.extracted) {
         const tip=caps[tone];
         if(p.progress>.01) above.push(()=>{
           const press=['press','ring'].includes(state.tool), vacuum=state.tool==='vacuum';
-          const lean=vacuum?(input.x-x)*p.progress*.84:press?(p.seed-.5)*14:0;
-          const loops=press?(p.broken ? .45:1.3+p.seed)*p.progress:0;
-          filament(x,y,size*(press&&!p.broken ? .86:1),heightOf(p),loops,tip,lean);
+          const grow=Math.max(0,(v-.22)/.78);
+          const tremor=press && p.busy && input.down ? Math.sin(p.clock*19+p.seed*40)*2.4*v*(1-v) : 0;
+          const lean=vacuum?(input.x-x)*v*.84:press?(p.seed-.5)*14*grow+tremor:0;
+          const loops=press?(p.broken ? .45:1.3+p.seed)*grow*Math.min(1,v*1.25):0;
+          filament(x,y,size*(press&&!p.broken ? (.58+.28*emergence(v)):1),heightOf(p),loops,tip,lean);
         });
       }
       for(const d of p.debris) above.push(()=>{
@@ -1032,9 +1049,16 @@
     }
     above.forEach(paint=>paint());
   }
+  // 0→1 extrusion: a pointed tip first pokes out, then the body slowly swells.
+  function emergence(v) {
+    v=Math.max(0,Math.min(1,v));
+    if(v<.24){const u=v/.24;return .15*u*u*(3-2*u);}
+    const u=(v-.24)/.76;return .15+.85*Math.pow(u,.78);
+  }
   function heightOf(p) {
-    const v=p.progress;
-    return (5+portion(p,state.tool)*14)*(state.tool==='vacuum'?v*v*(1+.07*Math.sin(35*v)):v);
+    const v=p.progress, base=5+portion(p,state.tool)*14;
+    if(state.tool==='vacuum') return base*v*v*(1+.07*Math.sin(35*v));
+    return base*emergence(v);
   }
 
   function drawPatch() {
