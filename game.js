@@ -70,7 +70,7 @@
     irritation: 0,
     particles: [],
     patch: null,
-    view: { angle: 0, zoom: 1 },
+    view: { pitch:0, angle: 0, zoom: 1 },
     shake: 0,
     done: false
   };
@@ -106,20 +106,25 @@
     return .55*Math.sqrt(Math.max(0,1-(x/1.18)**2-((y+.18)/1.8)**2))-.29
       +.24*bump(.21,.21,0)+.14*bump(.14,.48,-.28)+.075*bump(.38,.22,.51);
   }
-  function yaw(x,y,a) { return x*Math.cos(a)+depth(x,y)*Math.sin(a); }
+  // Same YXZ rotation and neck pivot as the mesh. Screen Y points down.
+  function pose(x,y,z,a,b) {
+    const d=(z+.25)*Math.cos(b)+y*Math.sin(b);
+    return [x*Math.cos(a)+d*Math.sin(a),y*Math.cos(b)-(z+.02)*Math.sin(b)];
+  }
   function project(p) {
-    const scale=R*state.view.zoom, a=state.view.angle;
-    const u=yaw(p.x,p.y,a);
-    // Reject far-side pores behind a fold, even if their own normal faces forward.
-    if(a && p.projectionKey!==a) {
-      const dir=Math.sign(a);p.occluded=false;
-      for(let i=1;i<=36;i++) {
-        if(dir*(yaw(p.x-dir*i*.012,p.y,a)-u)>0) {p.occluded=true;break;}
+    const {angle:a,pitch:b,zoom}=state.view,scale=R*zoom;
+    if(p.pa!==a || p.pb!==b) {
+      const z=depth(p.x,p.y);
+      [p.u,p.v]=pose(p.x,p.y,z,a,b);p.pa=a;p.pb=b;p.occluded=false;
+      // March towards the camera in local space to detect folds of the nose.
+      if(a||b) {
+        const dx=-Math.sin(a),dy=Math.cos(a)*Math.sin(b),dz=Math.cos(a)*Math.cos(b);
+        for(let t=.008;t<.8;t+=.016) {
+          if(depth(p.x+t*dx,p.y+t*dy)>z+t*dz+.0001){p.occluded=true;break;}
+        }
       }
-      p.projectionKey=a;
     }
-    return {x:cx+u*scale,y:cy+p.y*scale,r:Math.max(1.05,p.r*scale),
-      hidden:a!==0 && p.occluded};
+    return {x:cx+p.u*scale,y:cy+p.v*scale,r:Math.max(1.05,p.r*scale),hidden:p.occluded};
   }
 
   /* ---------- 输入 ---------- */
@@ -207,7 +212,12 @@
       }
     }
     const count=Math.round((42+n)*density), wing=Math.floor(count*.29);
-    cluster(0,-.025,.176,.139,count-2*wing);
+    const base=Math.round(4*density);
+    cluster(0,-.025,.176,.139,count-2*wing-base);
+    for(let i=0;i<base;i++) {
+      add((i%2?1:-1)*(.022+.074*((i>>1)%4)/3),.148+.045*Math.floor(i/8)+.012*(i%3));
+      list[list.length-1].underNose=true;
+    }
     for(const side of [-1,1]) cluster(side*.297,.028,.119,.117,wing);
     cluster(0,-.39,.105,.255,Math.round(n*density));
     cluster(0,-.96,.355,.113,n+6);
@@ -235,7 +245,7 @@
     state.done = false;
     state.patch = null;
     state.particles = [];
-    state.view.angle = 0;
+    state.view.pitch=0;state.view.angle = 0;
     state.view.zoom = 1;
     state.pores = generatePores(c.pores);
     state.total = state.pores.length;
@@ -708,12 +718,9 @@
     path('M-138 170 Q-140 -48 -104 -128 C-80 -202 80 -202 104 -128 Q140 -48 138 170Z',hair);
     path('M-43 53 Q-39 128 -100 142 L100 142 Q39 128 43 53','#d08b72');
     glow(c,0,104,55,40,'#723732b0');
-    if(head) {
-      const scale=R*zoom*DPR;
-      skin.getContext('2d').drawImage(texture,cx*DPR-1.5*scale,cy*DPR-1.8*scale,3*scale,3.6*scale);
-    }
     const skinTone=c.createRadialGradient(-14,-47,9,0,-38,154);
     skinTone.addColorStop(0,'#ffe1c7');skinTone.addColorStop(.62,['#f6bba4','#efb696','#dd9d78','#edb59d'][state.customerIdx]);skinTone.addColorStop(1,'#a45949');
+    if(head){c.fillStyle=skinTone;c.fillRect(-100,-137,200,243);}
     const mask=path('M0 -138 C-84 -140 -107 -103 -94 -12 C-88 34 -72 54 -41 83 Q0 124 41 83 C72 54 88 34 94 -12 C107 -103 84 -140 0 -138Z',skinTone);
     c.save(); c.clip(mask);
     glow(c,-9,-99,69,37,'#fff7dd99');
@@ -750,35 +757,25 @@
       c.fillStyle=i%2?'#90402b19':'#ffffea30'; c.fillRect(x,y,r,r*.8);
     }
     c.restore();
+    if(head){c.fillStyle=hair;c.fillRect(-150,-180,300,44);c.fillRect(101,-180,49,360);c.fillStyle="#f7e9de";c.fillRect(-100,-153,200,21);path("M-100 -140 H100 V-85 Q85 -131 0 -130 Q-85 -131 -100 -85Z","#f7e9de");}
     path('M-105 -65 Q-93 -170 0 -162 Q110 -170 104 -64 Q88 -129 0 -130 Q-83 -133 -105 -65','#f7e9de');
     // Rasterise front to back by scanline. Near samples hide folded far-side skin.
     const out=skin.getContext('2d'), scale=DPR*R*zoom;
-    if(head) return head.render(texture,out,ang,cx*DPR,cy*DPR,scale);
-    if (!ang) {
-      out.drawImage(texture,DPR*cx-1.5*scale,DPR*cy-1.8*scale,3*scale,3.6*scale);
-      return;
-    }
-    const image=c.getImageData(0,0,900,1080), src=image.data;
-    const result=out.createImageData(skin.width,skin.height), dst=result.data;
-    const dir=Math.sign(ang), stride=skin.width;
-    for(let j=0;j<skin.height;j++) {
-      const y=(j-DPR*cy)/scale, row=Math.round(540+y*300);
-      if(row<0 || row>=1080) continue;
-      let edge=Math.round(DPR*cx+scale*yaw(-dir*1.5,y,ang));
-      for(let k=0;k<=240;k++) {
-        const x=dir*(k/80-1.5), end=Math.round(DPR*cx+scale*yaw(x,y,ang));
-        if((end-edge)*dir<=0) continue;
-        const count=(end-edge)*dir;
-        // Use the continuous surface slope: integer pixel widths produce stripes on turns.
-        const slope=(depth(x+.025,y)-depth(x-.025,y))/.05;
-        const light=Math.min(1.07,Math.max(.71,1+Math.sin(ang)*(.13*slope-.16*x)));
-        for(let l=0;l<count;l++,edge+=dir) {
-          if(edge<0 || edge>=stride) continue;
-          const col=Math.round(450+300*(x-dir*(1-l/count)/80));
-          if(col<0 || col>=900) continue;
-          const m=(row*900+col)*4,n=(j*stride+edge)*4;
-          dst[n]=src[m]*light;dst[n+1]=src[m+1]*light;dst[n+2]=src[m+2]*light;dst[n+3]=src[m+3];
-        }
+    if(head) return head.render(texture,out,ang,cx*DPR,cy*DPR,scale,state.view.pitch,hair);
+    const pitch=state.view.pitch;
+    if(!ang&&!pitch) return out.drawImage(texture,DPR*cx-1.5*scale,DPR*cy-1.8*scale,3*scale,3.6*scale);
+    // Software fallback: project a depth grid, using a software depth buffer.
+    const src=c.getImageData(0,0,900,1080).data,result=out.createImageData(skin.width,skin.height),dst=result.data;
+    const stride=skin.width,buffer=new Float32Array(stride*skin.height).fill(-10);
+    for(let j=0;j<1080;j+=3) for(let i=0;i<900;i+=3) {
+      const x=(i-450)/300,y=(j-540)/300,z=depth(x,y);
+      const [u,v]=pose(x,y,z,ang,pitch),px=Math.round(DPR*cx+scale*u),py=Math.round(DPR*cy+scale*v);
+      const d=((z+.25)*Math.cos(pitch)+y*Math.sin(pitch))*Math.cos(ang)-x*Math.sin(ang);
+      const r=Math.ceil(scale*.009),m=(j*900+i)*4;
+      if(!src[m+3]) continue;
+      for(let h=Math.max(0,py-r);h<=Math.min(skin.height-1,py+r);h++) for(let w=Math.max(0,px-r);w<=Math.min(stride-1,px+r);w++) {
+        const k=h*stride+w;if(buffer[k]>d)continue;buffer[k]=d;
+        for(let l=0;l<4;l++)dst[4*k+l]=src[m+l];
       }
     }
     out.putImageData(result,0,0);
@@ -790,7 +787,7 @@
     return contact.force*Math.exp(-d*d*2)*(pull ? -5-8*contact.lift : 7);
   }
   function drawNose(ang,zoom) {
-    const key=[W,H,DPR,ang,zoom,state.customerIdx].join(':');
+    const key=[W,H,DPR,ang,state.view.pitch,zoom,state.customerIdx].join(':');
     if (key!==skinKey) { portrait(ang,zoom); skinKey=key; }
     ctx.drawImage(skin,0,0,W,H);
     if (contact.force<.01) return;
@@ -1252,7 +1249,7 @@
     if(state.review) $('inspectClose').click();
     state.tool = id;
     state.patch = null;
-    if(id==='strip') {state.view.angle=0;state.view.zoom=1;}
+    if(id==='strip') {state.view.pitch=0;state.view.angle=0;state.view.zoom=1;}
     if (state.seenTools.indexOf(id) < 0) state.seenTools.push(id);
     beep(660, 0.04);
     $('hintBar').textContent = t.ico + ' ' + t.name + '：' + t.tip;
@@ -1326,9 +1323,18 @@
       toast('已重置直播进度');
     });
 
-    $('rotLeft').addEventListener('click', () => { state.view.angle = Math.max(-0.6, state.view.angle - 0.14); });
-    $('rotRight').addEventListener('click', () => { state.view.angle = Math.min(0.6, state.view.angle + 0.14); });
-    $('rotReset').addEventListener('click', () => { state.view.angle = 0; state.view.zoom = 1; });
+    function turn(dx,dy) {
+      if(state.patch) return toast('撕完鼻贴后再转头哦');
+      if(input.down)release();
+      const v=state.view;
+      v.angle=Math.max(-.6,Math.min(.6,v.angle+dx));
+      v.pitch=Math.max(-.42,Math.min(.56,v.pitch+dy));
+    }
+    $('rotLeft').onclick=()=>turn(-.14,0);
+    $('rotRight').onclick=()=>turn(.14,0);
+    $('rotUp').onclick=()=>turn(0,.14);
+    $('rotDown').onclick=()=>turn(0,-.14);
+    $('rotReset').onclick=()=>{if(!state.patch){release();Object.assign(state.view,{angle:0,pitch:0,zoom:1});}};
     $('zoomIn').addEventListener('click', () => { state.view.zoom = Math.min(1.6, state.view.zoom + 0.12); });
     $('zoomOut').addEventListener('click', () => { state.view.zoom = Math.max(0.8, state.view.zoom - 0.12); });
 

@@ -611,3 +611,4 @@ button { font-family: inherit; cursor: pointer; }
 #tank.full { background:#b33956 }
 @media(max-width:375px){#tank{bottom:98px}}
 .stage.collecting .danmaku-layer { visibility:hidden }
+@media(max-width:490px){.view-ctrls{left:5px;right:5px;justify-content:center;gap:3px}.view-ctrls .vbtn{padding:0 5px;min-width:30px;font-size:13px;white-space:nowrap}.view-ctrls .vsep{display:none}}

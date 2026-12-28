@@ -48,13 +48,37 @@ function buildHead() {
     normal.copy(q.normal||q.face.normal).transformDirection(mesh.matrixWorld);
     return {nx:normal.x,ny:-normal.y,nz:normal.z};
   }
-  function render(texture,out,a,cx,cy,scale) {
+  // Anchor the lower neck at the shoulders. Upper rings follow the skull.
+  const rig=new T.Group();scene.add(rig);rig.add(mesh);mesh.position.z=.25;
+  function mantle(color) {
+    const geometry=new T.CylinderGeometry(1,1,1,64,24,true);
+    const obj=new T.Mesh(geometry,new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.93}));
+    scene.add(obj);return obj;
+  }
+  const locks=mantle(0x42282a),neck=mantle(0xd08b72);
+  const v=new T.Vector3();
+  function drape(obj,hair) {
+    const g=obj.geometry,pos=g.attributes.position;
+    for(let i=0;i<pos.count;i++) {
+      const t=Math.floor(i/65)/24,phi=i%65/64*Math.PI*2;
+      const r=hair ? 1.13*Math.sqrt(1-Math.pow(Math.max(0,1-t*3),2))+.09*t : .4+.55*t**4;
+      const x=r*Math.sin(phi),y=hair?2.04-4.09*t:-.32-1.6*t;
+      const z=hair?-.98+.23*r*Math.cos(phi):-.56+.34*Math.cos(phi);
+      const weight=hair?1-.85*t*t:1-t*t*(3-2*t);
+      v.set(x,y,z+.25).applyQuaternion(rig.quaternion).add(rig.position);
+      pos.setXYZ(i,x+(v.x-x)*weight,y+(v.y-y)*weight,z+(v.z-z)*weight);
+    }
+    pos.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
+  }
+  function render(texture,out,a,cx,cy,scale,pitch,hair) {
     const {width:w,height:h}=out.canvas;
     renderer.setSize(w,h,false);
     if(!mat.map) {mat.map=new T.CanvasTexture(texture);mat.map.colorSpace=T.SRGBColorSpace;mat.needsUpdate=true;}
     mat.map.needsUpdate=true;
     Object.assign(camera,{left:-cx/scale,right:(w-cx)/scale,top:cy/scale,bottom:(cy-h)/scale});
-    camera.updateProjectionMatrix();mesh.rotation.y=a;
+    camera.updateProjectionMatrix();
+    rig.rotation.set(-pitch,a,0,'YXZ');rig.position.set(0,-.23*Math.sin(pitch),-.25);
+    locks.material.color.set(hair);drape(locks,true);drape(neck,false);
     renderer.render(scene,camera);out.drawImage(renderer.domElement,0,0);
   }
   return {mesh,surface,render,hit};
