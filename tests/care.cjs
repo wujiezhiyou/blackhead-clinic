@@ -1,0 +1,41 @@
+const {chromium}=require('playwright-core');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--enable-unsafe-swiftshader']});
+ try {
+ const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
+ const errors=[];page.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
+ await page.goto(process.env.BH_URL||'file://'+process.cwd()+'/index.html');
+ const run=fn=>page.evaluate(fn);
+ const click=sel=>page.locator(sel).evaluate(el=>el.click());
+ const tool=id=>click(`[data-tool=${id}]`);
+ const mouse=page.mouse,wait=n=>page.waitForTimeout(n);
+ const shot=id=>page.locator('#stage').screenshot({path:`shot-${id}.png`});
+ assert(await run(()=>window.__bhDebug.head.mesh.isMesh));
+ const cdp=await page.context().newCDPSession(page);
+ const touch=(type,pt)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pt?[pt]:[]});
+ const end=()=>touch('touchEnd');
+ const xy=i=>page.evaluate(i=>{const d=window.__bhDebug,b=document.querySelector('#game').getBoundingClientRect(),p=d.project(d.state.pores[i]);return {x:p.x+b.x,y:p.y+b.y+Math.min(56,b.height*.14)}},i);
+ const start=async i=>touch('touchStart',await xy(i));
+ const until=fn=>page.waitForFunction(fn,null,{timeout:6500});
+ await run(()=>{window.__bhDebug.state.heat=7000});
+ await click('#recipe button');await tool('press');await start(1);
+ await wait(340);assert(await run(()=>{const d=window.__bhDebug;return d.input.fingerY-d.input.y>40 && d.input.target===d.state.pores[1]}));
+ await shot('touch-pad');await until(()=>window.__bhDebug.state.pores[1].poked);await end();
+ await until(()=>!window.__bhDebug.lens);
+ await tool('tweezers');await start(2);const pt=await xy(2);await touch('touchMove',{x:pt.x,y:pt.y-40});
+ await until(()=>window.__bhDebug.state.pores[2].poked);await end();
+ await wait(160);assert(await run(()=>!!window.__bhDebug.lens));await shot('touch-fall');await until(()=>!window.__bhDebug.lens);
+ console.log('touch offset, press, tweezers, lens OK');
+ assert.equal(await page.locator('#tutorialTip').isVisible() && await page.locator('#tutorialTip').evaluate(el=>el.classList.contains('show')),false);
+ await click('#recipe button');await tool('tweezers');await start(0);const nose=await xy(0);
+ await touch('touchMove',{x:nose.x,y:nose.y-85});await until(()=>window.__bhDebug.state.pores[0].debris.length);await end();
+ await until(()=>window.__bhDebug.lens?.age>.45);assert(await run(()=>window.__bhDebug.state.pores[0].debris[0].age>=.44));await until(()=>!window.__bhDebug.lens);
+ await click('#recipe button');await tool('ring');await start(1);await wait(180);const early=await run(()=>window.__bhDebug.contact.force);
+ await until(()=>window.__bhDebug.state.pores[1].poked);assert(await run(()=>window.__bhDebug.contact.force)>early);
+ await touch('touchMove',await xy(2));await until(()=>window.__bhDebug.state.pores[2].poked);
+ await touch('touchMove',await xy(0));await until(()=>window.__bhDebug.state.pores[0].debris.length>0);
+ assert(await run(()=>window.__bhDebug.input.down&&!window.__bhDebug.input.spent));await end();await wait(430);assert(await run(()=>window.__bhDebug.contact.force<.1));
+ await until(()=>!window.__bhDebug.lens);assert.deepEqual(errors,[]);console.log('continuous ring: two spots + plug OK');
+ }finally{await browser.close()}
+})();

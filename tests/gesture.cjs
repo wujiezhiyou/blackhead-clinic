@@ -20,8 +20,8 @@ const assert=require('node:assert/strict');
  await touch('touchStart',[{x,y}]);await touch('touchMove',[{x:x+42,y:y-38}]);await touch('touchEnd',[]);
  const a=await state();console.log('touch',a);assert(a[1]>0&&a[2]>0&&!a[3]);
  await tool('steam');await mouse.move(x,y);await mouse.down();await mouse.move(x-32,y+30);await mouse.up();assert.deepEqual(await state(),['steam',...a.slice(1)]);
- await page.locator('#rotLeft').tap();assert.equal((await state())[0],'steam');assert((await state())[1]<a[1]);
- await tool('steam');assert.equal((await state())[0],'view');await tool('ring');await page.locator('#gesture').tap();assert.equal((await state())[0],'view');
+ await wait(500);await page.locator('#rotLeft').tap();await page.waitForFunction(a=>window.__bhDebug.state.view.angle<a,a[1],{timeout:2500});assert.equal((await state())[0],'steam');assert((await state())[1]<a[1]);
+ await tool('steam');assert.equal((await state())[0],'view');await tool('ring');await page.locator('#gesture').tap();await page.waitForFunction(()=>window.__bhDebug.state.tool==='view',null,{timeout:2500});assert.equal((await state())[0],'view');
  await click('#rotReset');await mouse.move(x,y);await mouse.down();await mouse.move(x-35,y+35);await mouse.up();const m=await state();console.log('mouse',m);assert(m[1]<0&&m[2]<0);
  for(const width of [320,375,390,768,1280]){await page.setViewportSize({width,height:844});assert(await run(()=>{const b=document.querySelector('#stage').getBoundingClientRect();return [...document.querySelectorAll('.vbtn')].every(el=>{const r=el.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right})}),`width ${width}`)}
  assert.deepEqual(errors,[]);console.log('gesture OK');
