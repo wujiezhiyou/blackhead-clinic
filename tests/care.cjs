@@ -18,7 +18,6 @@ const assert=require('node:assert/strict');
  const xy=i=>page.evaluate(i=>{const d=window.__bhDebug,b=document.querySelector('#game').getBoundingClientRect(),p=d.project(d.state.pores[i]);return {x:p.x+b.x,y:p.y+b.y+Math.min(56,b.height*.14)}},i);
  const start=async i=>touch('touchStart',await xy(i));
  const until=fn=>page.waitForFunction(fn,null,{timeout:6500});
- await run(()=>{window.__bhDebug.state.heat=7000});
  await click('#recipe button');await tool('press');await start(1);
  await wait(340);assert(await run(()=>{const d=window.__bhDebug;return d.input.fingerY-d.input.y>40 && d.input.target===d.state.pores[1]}));
  await shot('touch-pad');await until(()=>window.__bhDebug.state.pores[1].poked);await end();

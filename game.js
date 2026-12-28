@@ -1,36 +1,29 @@
-/* 孔孔诊所 · 拔黑头直播间 —— 核心玩法 */
+/* 孔孔诊所 · 面部护理 —— 核心玩法 */
 (function () {
   'use strict';
 
   const $ = (id) => document.getElementById(id);
   const SAVE_KEY = 'blackhead-clinic-v1';
-  const HEAT_MAX = 7000;
   const STRIP_WAIT = 2.5;
 
   const TOOLS = [
-    { id: 'steam',    name: '热敷毛巾', ico: '♨️', unlock: 0,    tip: '按住黑头附近来回擦，蒸软角栓' },
-    { id: 'press',    name: '双指挤压', ico: '🤏', unlock: 0,    tip: '按住局部，挤出黑头或白尖痘' },
-    { id: 'ring', name: '圆环按压棒', ico: '◎', unlock: 0, tip: '按住逐渐加力，不松手滑向下一颗' },
-    { id: 'tweezers', name: '镊子',     ico: '🪝', unlock: 800,  tip: '夹住黑头或白尖痘，慢慢向上提' },
-    { id: 'vacuum',   name: '负压净肤仪', ico: '🌀', unlock: 1600, tip: '按住吸取角栓、白尖痘和残留，点左下角清倒' },
-    { id: 'strip',    name: '鼻贴',     ico: '🩹', unlock: 2600, tip: '拖中央移动，拉两端调宽，停手 2 秒后收干，再向左撕' },
-    { id: 'swab',     name: '棉签',     ico: '🧽', unlock: 3800, tip: '拖动擦掉拔完黑头留下的残渣' },
-    { id: 'toner',    name: '收敛水',   ico: '🧴', unlock: 5000, tip: '拖动涂在毛孔上，收缩毛孔、缓解泛红' },
-    { id: 'tissue', name: '纸巾', ico: '🧻', unlock: 0, tip: '擦掉残留，点左下角的纸巾看污渍' },
-    { id: 'needle',   name: '粉刺针',   ico: '📌', unlock: 0, tip: '对准白尖痘，触屏松手点刺，再擦净' }
+    { id: 'steam',    name: '热敷毛巾', ico: '♨️',    tip: '按住黑头附近来回擦，蒸软角栓' },
+    { id: 'press',    name: '双指挤压', ico: '🤏',    tip: '按住局部，挤出黑头或白尖痘' },
+    { id: 'ring', name: '圆环按压棒', ico: '◎', tip: '按住逐渐加力，不松手滑向下一颗' },
+    { id: 'tweezers', name: '镊子',     ico: '🪝',  tip: '夹住黑头或白尖痘，慢慢向上提' },
+    { id: 'vacuum',   name: '负压净肤仪', ico: '🌀', tip: '按住吸取角栓、白尖痘和残留，点左下角清倒' },
+    { id: 'strip',    name: '鼻贴',     ico: '🩹', tip: '拖中央移动，拉两端调宽，停手 2 秒后收干，再向左撕' },
+    { id: 'swab',     name: '棉签',     ico: '🧽', tip: '拖动擦掉拔完黑头留下的残渣' },
+    { id: 'toner',    name: '收敛水',   ico: '🧴', tip: '拖动涂在毛孔上，收缩毛孔、缓解泛红' },
+    { id: 'tissue', name: '纸巾', ico: '🧻', tip: '擦掉残留，点左下角的纸巾看污渍' },
+    { id: 'needle',   name: '粉刺针',   ico: '📌', tip: '对准白尖痘，触屏松手点刺，再擦净' }
   ];
 
   const CUSTOMERS = [
-    { id: 'lin',    name: '小林', ico: '👧', tag: '油皮少女',   pores: 12, unlock: 0,    stars: '★☆☆' },
-    { id: 'may',    name: '阿May', ico: '👩', tag: '混油皮',    pores: 18, unlock: 1200, stars: '★★☆' },
-    { id: 'zhou',   name: '老周', ico: '🧔', tag: '重度黑头',   pores: 26, unlock: 2800, stars: '★★★' },
-    { id: 'nainai', name: '奶奶', ico: '👵', tag: '干皮要温柔', pores: 16, unlock: 4200, stars: '★★☆' }
-  ];
-
-  const DANMAKU_POOL = [
-    '这鼻子也太干净了吧', '求上镊子！！', '热敷一下不疼', '看着好爽', '负压净肤仪给我拉满',
-    '主播手法好稳', '我也想被清黑头', '鼻贴来一片', '这颗好大！', '已经关注了',
-    '温柔一点啊', '看完自己的鼻子沉默了'
+    { id: 'lin',    name: '小林', ico: '👧', tag: '油皮少女',   pores: 12,    stars: '★☆☆' },
+    { id: 'may',    name: '阿May', ico: '👩', tag: '混油皮',    pores: 18, stars: '★★☆' },
+    { id: 'zhou',   name: '老周', ico: '🧔', tag: '重度黑头',   pores: 26, stars: '★★★' },
+    { id: 'nainai', name: '奶奶', ico: '👵', tag: '干皮要温柔', pores: 16, stars: '★★☆' }
   ];
 
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -46,20 +39,28 @@
   function save() {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
-        heat: state.heat, followed: state.followed, soundOn: state.soundOn,
-        customerIdx: state.customerIdx, seenTools: state.seenTools
+        soundOn:state.soundOn,customerIdx:state.customerIdx,distance,direction,
       }));
     } catch (e) {}
   }
 
   const saved = loadSave();
 
+  let distance=saved?.distance??56,direction=saved?.direction??0,lastTool='ring';
+  function previewOffset(){
+    $('position').style.setProperty('--dx',direction*distance*.21+'px');
+    $('position').style.setProperty('--dy',distance*.61+'px');
+  }
+  function panel(id) {
+    if(id==='position')previewOffset();
+    $('tray').hidden=!id;
+    for(const el of $('tray').querySelectorAll('section')) el.hidden=el.id!==id;
+    for(const b of document.querySelectorAll('[data-dir]')) b.classList.toggle('active',+b.dataset.dir===direction);
+    if(id) {release();input.inside=false;}
+  }
   const state = {
-    heat: saved ? saved.heat : 200,
-    followed: saved ? !!saved.followed : false,
     soundOn: saved ? saved.soundOn !== false : true,
     customerIdx: saved && typeof saved.customerIdx === 'number' ? saved.customerIdx : 0,
-    seenTools: saved && Array.isArray(saved.seenTools) ? saved.seenTools : [],
     tool: 'view',
     options: { suction: 2 },
     tank:[], capacity:120,
@@ -92,10 +93,26 @@
     canvas.style.height = H + 'px';
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     cx = W / 2;
-    cy = H * 0.55;
-    R = Math.min(W * 0.42, H * 0.345);
+    cy = H * 0.49;
+    R = Math.min(W * 0.42, H * 0.31);
+    frame();
   }
   window.addEventListener('resize', resize);
+  let panX=0,panY=0;
+  const nearZoom=()=>Math.min(2.15,H*.44/R);
+  function frame() {
+    const z=state.view.zoom;
+    const clamp=(n,b)=>Math.max(-b,Math.min(n,b));
+    panX=clamp(panX,(z-1)*R*.85);panY=clamp(panY,(z-1)*R*1.08);
+    cx=W/2+panX;cy=H*.49+panY;
+    $('scale').textContent=+z.toFixed(1)+'×';
+  }
+  function zoomTo(z) {
+    if(state.patch)return;
+    state.view.zoom=Math.min(4.5,Math.max(1,z));frame();
+  }
+  function resetFrame(z){release();panX=panY=0;Object.assign(state.view,{angle:0,pitch:0,zoom:z});frame();}
+
 
   /* ---------- 投影：把鼻头局部坐标（1 = R）映射到屏幕 ---------- */
   // Orthographic yaw of a textured height field. Distances are in face radii.
@@ -135,12 +152,19 @@
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
-  let drag=null, lens=null;
+  let drag=null, lens=null, pinch=null;
+  const fingers=new Map();
+  function pair(){
+    const [a,b]=fingers.values();
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+  }
   const FALL=.44, LINGER=.38;
   function aim(pt) {
     if(!input.touch) return;
     input.fingerY=pt.y;
-    pt.y-=Math.min(56,H*.14,Math.max(0,pt.y*.65),Math.max(0,(H-36-pt.y)*.72));
+    const shift=Math.min(distance,Math.max(0,pt.y*.75),Math.max(0,(H-88-pt.y)*.9));
+    input.fingerX=pt.x;
+    pt.x=Math.min(W-2,Math.max(2,pt.x+direction*shift*.65));pt.y-=shift;
   }
   function enterView() {
     if(state.patch || state.review) return;
@@ -157,6 +181,14 @@
       v.pitch=Math.max(-.42,Math.min(.56,v.pitch+dy));
     }
   canvas.addEventListener('pointerdown', (e) => {
+    if(!$('tray').hidden){panel();return;}
+    if(state.tool==='view' && e.pointerType==='touch' && !state.done && !state.review && fingers.size<2){
+      canvas.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId,getPos(e));
+      if(fingers.size===2){
+        pinch={...pair(),cx,cy,z:state.view.zoom};drag=null;return;
+      }
+    }
     if (state.done || state.review || drag || input.down || !e.isPrimary || e.button!==0) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     const pt = getPos(e);
@@ -182,17 +214,24 @@
     input.startY = pt.y;
     input.spent = false;
     input.used = new Set();
-    $('tutorialTip').classList.remove('show');
     stage.classList.add('working');
     onPress(pt);
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if(fingers.has(e.pointerId))fingers.set(e.pointerId,getPos(e));
+    if(pinch){
+      if(fingers.size!==2)return;
+      const p=pair(),z=Math.max(1,Math.min(4.5,pinch.z*p.span/pinch.span));
+      panX=p.x-W/2-(pinch.x-pinch.cx)*z/pinch.z;
+      panY=p.y-H*.49-(pinch.y-pinch.cy)*z/pinch.z;
+      zoomTo(z);return;
+    }
     if (!e.isPrimary) return;
     const pt = getPos(e);
     if(drag) {
       if(drag.id!==e.pointerId)return;
-      const scale=1/(R*state.view.zoom);
+      const scale=1/(R*Math.min(1.7,state.view.zoom));
       turn((pt.x-drag.x)*scale,(drag.y-pt.y)*scale);
       Object.assign(drag,pt);
       return;
@@ -210,7 +249,11 @@
   });
 
   function release(e) {
-    if(e && (!e.isPrimary || (drag && drag.id!==e.pointerId))) return;
+    if(!e)fingers.clear();else fingers.delete(e.pointerId);
+    if(pinch && fingers.size)return;
+    pinch=null;
+    if(e && (!e.isPrimary && input.down || (drag && drag.id!==e.pointerId))) return;
+    // End both pointer modes without dispatching a tool action.
     drag=null;
     canvas.classList.remove('turning');
     if(state.patch) {
@@ -230,7 +273,7 @@
   }
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
-  canvas.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)release();});
+  canvas.addEventListener('lostpointercapture',e=>{if(fingers.has(e.pointerId)||drag?.id===e.pointerId)release(e);});
   canvas.addEventListener('pointerleave', () => { input.inside = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -292,13 +335,10 @@
     state.done = false;
     state.patch = null;
     state.particles = [];
-    state.view.pitch=0;state.view.angle = 0;
-    state.view.zoom = 1;
+    resetFrame(nearZoom());panel();
     state.pores = generatePores(c.pores);
     state.total = state.pores.length;
-    $('customerPill').textContent = c.ico + ' ' + c.name + ' · ' + c.tag;
     enterView();
-    showTip('上下左右拖动脸部转头，选工具开始护理', 2600);
     save();
   }
 
@@ -335,7 +375,6 @@
     p.remaining=0;
     state.cleansed++;
     if (mode==='root') state.roots++;
-    state.heat+=4;
     dirty=true;
   }
 
@@ -601,7 +640,6 @@
     state.irritation+=stress;
     if(count && performance.now()-(input.beepAt||0)>90) {beep(490+count*25,.04);input.beepAt=performance.now();}
   }
-  let dmTimer = 2.5;
 
   function update(dt) {
     if(lens && (state.review || state.patch || (lens.age+=dt)>=FALL+LINGER)) lens=null;
@@ -677,7 +715,6 @@
       p.red = Math.max(0,p.red-dt*.066);
     }
     if(dirty) { dirty=false;refreshHUD();save(); }
-    $('irritationFill').style.width = Math.min(100,state.irritation)+'%';
     $('irritationText').textContent = Math.min(100,Math.round(state.irritation))+'%';
 
     // 鼻贴计时
@@ -713,13 +750,6 @@
       state.particles = state.particles.filter((q) => q.life > 0);
     }
 
-    // 自动弹幕
-    dmTimer -= dt;
-    if (dmTimer <= 0) {
-      dmTimer = 2.8 + Math.random() * 3.5;
-      if (state.heat > 300) spawnDanmaku(pick(DANMAKU_POOL), false);
-    }
-
     input.dx = 0;
     input.dy = 0;
   }
@@ -745,9 +775,9 @@
     drawPores(ang, zoom);
     drawPatch();
     drawParticles();
-    if(input.touch && input.down && !input.spent) {
+    if(input.touch && distance && input.down && !input.spent) {
       ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.setLineDash([3,4]);
-      ctx.beginPath();ctx.moveTo(input.x,input.y+12);ctx.lineTo(input.x,input.fingerY-9);ctx.stroke();ctx.restore();
+      ctx.beginPath();ctx.moveTo(input.x,input.y+12);ctx.lineTo(input.fingerX,input.fingerY-5);ctx.stroke();ctx.restore();
       dot(ctx,input.x,input.y,3,'#ffffffaa');dot(ctx,input.x,input.y,1.6,'#b92d52');
     }
     drawCursor();
@@ -850,7 +880,7 @@
     return contact.force*Math.exp(-d*d*2)*(pull ? -5-8*contact.lift : 7);
   }
   function drawNose(ang,zoom) {
-    const key=[W,H,DPR,ang,state.view.pitch,zoom,state.customerIdx].join(':');
+    const key=[cx,cy,W,H,DPR,ang,state.view.pitch,zoom,state.customerIdx].join(':');
     if (key!==skinKey) { portrait(ang,zoom); skinKey=key; }
     ctx.drawImage(skin,0,0,W,H);
     if (contact.force<.01) return;
@@ -1131,29 +1161,6 @@
     }, 1500);
   }
 
-  let tipTimer = 0;
-  function showTip(text, ms) {
-    const el = $('tutorialTip');
-    el.textContent = text;
-    el.classList.add('show');
-    clearTimeout(tipTimer);
-    tipTimer = setTimeout(() => el.classList.remove('show'), ms || 2500);
-  }
-
-  function spawnDanmaku(text, self) {
-    const layer = $('danmakuLayer');
-    if (!layer) return;
-    if (layer.children.length > 14) layer.removeChild(layer.firstChild);
-    const el = document.createElement('div');
-    el.className = 'danmaku' + (self ? ' self' : '');
-    el.textContent = text;
-    el.style.top = (8 + Math.random() * 55) + '%';
-    el.style.setProperty('--dist', (W + 400) + 'px');
-    el.style.animationDuration = (5.5 + Math.random() * 3) + 's';
-    layer.appendChild(el);
-    el.addEventListener('animationend', () => el.remove());
-  }
-
   /* ---------- 音效 ---------- */
   let audioCtx = null;
   function beep(freq, dur, type) {
@@ -1175,61 +1182,30 @@
   }
 
   /* ---------- HUD ---------- */
+  function icon(id){return `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;}
   function refreshHUD() {
-    $('heatNum').textContent = Math.round(state.heat);
-    $('heatFill').style.width = Math.min(100, (state.heat / HEAT_MAX) * 100) + '%';
-
-    const next = TOOLS.find((t) => t.unlock > state.heat);
-    $('nextUnlock').textContent = next
-      ? '下一档：' + next.name + ' @ ' + next.unlock
-      : '全部工具已解锁 🎉';
-
+    $('left').textContent=state.total-state.cleansed;
+    $('clean').textContent=state.cleansed;
     const residue=state.pores.filter(p=>p.debris.length).length;
-    $('progressText').textContent = `${state.cleansed}/${state.total} · 待擦 ${residue}`;
-    if(residue && state.cleansed===state.total) $('hintBar').textContent='最后一步：用纸巾擦净残留';
-    $('irritationFill').style.width = Math.min(100, state.irritation) + '%';
-    $('irritationText').textContent = Math.round(state.irritation) + '%';
-    $('viewerNum').textContent = (60 + Math.floor(state.heat / 12)).toLocaleString();
-    $('soundBtn').textContent = state.soundOn ? '🔊' : '🔇';
-
-    const fb = $('followBtn');
-    fb.disabled = state.followed;
-    fb.classList.toggle('done', state.followed);
-    fb.querySelector('.act-txt').textContent = state.followed ? '已关注' : '关注主播';
-
+    $('residue').hidden=!residue || state.total!==state.cleansed;
+    $('residue').textContent=`待擦净 ${residue} 处`;
+    $('soundBtn').innerHTML=icon(state.soundOn?'mute':'sound')+(state.soundOn?'静音':'开声音');
+    const tool=TOOLS.find(t=>t.id===state.tool);
+    $('gesture').lastElementChild.textContent=tool?'转动视角':'拖动旋转';
+    $('mainAction').innerHTML=tool?`<strong>${tool.ico}</strong>${tool.name}`:icon('care')+'进入护理';
     $('paper').hidden=state.tool!=='tissue'||!state.stains.length;
     $('paper').textContent=`🧻 查看污渍 · ${state.stains.length}`;
     tankLabel();
     renderTools();
     renderCustomers();
     renderOptions();
-    updateHeatMarks();
   }
 
   function renderTools() {
-    $('toolGrid').innerHTML = TOOLS.map((t) => {
-      const locked = state.heat < t.unlock;
-      const active = state.tool === t.id && !locked;
-      const isNew = !locked && t.unlock > 0 && state.seenTools.indexOf(t.id) < 0;
-      return '<button class="tool-btn' + (active ? ' active' : '') + (locked ? ' locked' : '') + '" data-tool="' + t.id + '">'
-        + (isNew ? '<span class="t-badge">NEW</span>' : '')
-        + '<span class="t-ico">' + t.ico + '</span>'
-        + '<span class="t-name">' + t.name + '</span>'
-        + '<span class="t-state">' + (locked ? '🔒 ' + t.unlock : (active ? '使用中' : '可用')) + '</span>'
-        + '</button>';
-    }).join('');
+    $('toolGrid').innerHTML=TOOLS.map(t=>`<button data-tool="${t.id}" class="tool-btn ${t.id===state.tool?'active':''}"><strong>${t.ico}</strong>${t.name}</button>`).join('');
   }
-
   function renderCustomers() {
-    $('customerRow').innerHTML = CUSTOMERS.map((c, i) => {
-      const locked = state.heat < c.unlock;
-      return '<button class="customer-btn' + (i === state.customerIdx ? ' active' : '') + (locked ? ' locked' : '') + '" data-cust="' + i + '">'
-        + '<span class="c-ava">' + c.ico + '</span>'
-        + '<span class="c-name">' + c.name + '</span>'
-        + '<span class="c-tag">' + (locked ? '🔒 ' + c.unlock : c.tag) + '</span>'
-        + '<span class="c-stars">' + c.stars + '</span>'
-        + '</button>';
-    }).join('');
+    $('customerRow').innerHTML=CUSTOMERS.map((c,i)=>`<button data-cust="${i}" class="customer-btn ${i===state.customerIdx?'active':''}">${c.name}<br>${c.stars}</button>`).join('');
   }
 
   function renderOptions() {
@@ -1256,38 +1232,6 @@
     box.innerHTML = html;
   }
 
-  function updateHeatMarks() {
-    $('heatMarks').innerHTML = TOOLS
-      .filter((t) => t.unlock > 0 && t.unlock < HEAT_MAX)
-      .map((t) => {
-        const pct = Math.min(100, (t.unlock / HEAT_MAX) * 100);
-        return '<i class="heat-mark' + (state.heat >= t.unlock ? ' reached' : '') + '" style="left:' + pct + '%"></i>';
-      }).join('');
-  }
-
-  /* ---------- 热度与解锁 ---------- */
-  function addHeat(n, msg) {
-    const before = state.heat;
-    state.heat += n;
-    const newly = TOOLS.filter((t) => t.unlock > before && t.unlock <= state.heat);
-    refreshHUD();
-    if (msg) toast(msg);
-    if (newly.length) {
-      const t = newly[newly.length - 1];
-      $('unlockToolName').textContent = t.ico + ' ' + t.name;
-      $('unlockToolDesc').textContent = t.tip;
-      $('unlockModal').hidden = false;
-      const banner = $('unlockBanner');
-      banner.textContent = '✨ 解锁 ' + t.ico + ' ' + t.name + '！';
-      banner.classList.add('show');
-      setTimeout(() => banner.classList.remove('show'), 1800);
-      beep(880, 0.12);
-      setTimeout(() => beep(1180, 0.16), 120);
-    }
-    save();
-  }
-
-  /* ---------- 结算 ---------- */
   function finish() {
     if (state.done) return;
     state.done = true;
@@ -1296,8 +1240,6 @@
     let stars = 3;
     if (state.irritation > 50 || rootRatio < 0.45) stars = 2;
     if (state.irritation > 85 || rootRatio < 0.18) stars = 1;
-    const reward = 200 + stars * 150;
-    state.heat += reward;
     const c = CUSTOMERS[state.customerIdx];
     $('resultStars').textContent = ['⭐☆☆', '⭐⭐☆', '⭐⭐⭐'][stars - 1];
     $('resultTitle').textContent = stars === 3 ? '焕然一新！' : stars === 2 ? '清理完成～' : '勉强清理完了…';
@@ -1306,7 +1248,6 @@
       + '<div class="stat">拔出完整的根<b>' + state.roots + ' 个</b></div>'
       + '<div class="stat">皮肤泛红<b>' + Math.round(state.irritation) + '%</b></div>'
       + '<div class="stat">顾客<b>' + c.name + ' · ' + c.tag + '</b></div>';
-    $('resultHeat').textContent = '🔥 直播间热度 +' + reward + '（当前 ' + state.heat + '）';
     $('resultModal').hidden = false;
     beep(660, 0.1);
     setTimeout(() => beep(880, 0.14), 120);
@@ -1319,19 +1260,17 @@
     if(id===state.tool && !state.review && !state.patch) return enterView();
     const t = TOOLS.find((x) => x.id === id);
     if (!t) return;
-    if (state.heat < t.unlock) { toast('🔒 热度达到 ' + t.unlock + ' 解锁「' + t.name + '」'); return; }
     release();
-    if(state.patch && id==='strip') return;
+    if(state.patch) return toast('请先撕完鼻贴');
     if(state.review) $('inspectClose').click();
     state.tool = id;
     state.patch = null;
-    if(id==='strip') {state.view.pitch=0;state.view.angle=0;state.view.zoom=1;}
-    if (state.seenTools.indexOf(id) < 0) state.seenTools.push(id);
+    lastTool=id;
+    if(id==='strip')resetFrame(1.65);
     beep(660, 0.04);
-    const guide=navigator.maxTouchPoints && id!=='strip' ? '指尖上方瞄准 · ' : '';
+    const guide=distance && navigator.maxTouchPoints && id!=='strip' ? '指尖上方瞄准 · ' : '';
     $('hintBar').textContent = guide + t.name + '：' + t.tip;
     refreshHUD();
-    showTip(guide + t.name + '：' + t.tip, 2200);
     save();
   }
 
@@ -1344,7 +1283,7 @@
     $('recipe').onsubmit = e => { e.preventDefault(); startCustomer(state.customerIdx); };
     $('toolGrid').addEventListener('click', (e) => {
       const btn = e.target.closest('.tool-btn');
-      if (btn) selectTool(btn.dataset.tool);
+      if (btn) {panel();selectTool(btn.dataset.tool);}
     });
 
     $('toolOptions').addEventListener('click', (e) => {
@@ -1359,55 +1298,27 @@
       const btn = e.target.closest('.customer-btn');
       if (!btn) return;
       const i = Number(btn.dataset.cust);
-      const c = CUSTOMERS[i];
-      if (state.heat < c.unlock) { toast('🔒 热度达到 ' + c.unlock + ' 解锁 ' + c.name); return; }
+
       if (i === state.customerIdx && !state.done) { toast('正在护理这位顾客哦'); return; }
       startCustomer(i);
     });
 
-    $('followBtn').addEventListener('click', () => {
-      if (state.followed) return;
-      state.followed = true;
-      addHeat(1500, '➕ 关注了主播，热度 +1500');
-      spawnDanmaku('主播我关注啦，快上镊子！', true);
-    });
-
-    $('likeBtn').addEventListener('click', () => {
-      addHeat(15, null);
-      spawnDanmaku(pick(['这手法绝了', '看着好解压', '点赞点赞', '爽！']), true);
-    });
-
-    $('commentBtn').addEventListener('click', () => {
-      const text = pick(DANMAKU_POOL);
-      addHeat(100, '💬 评论：' + text);
-      spawnDanmaku(text, true);
-    });
-
-    $('shareBtn').addEventListener('click', () => {
-      addHeat(600, '🔗 分享直播间，热度 +600');
-      spawnDanmaku('分享给闺蜜一起看！', true);
-    });
-
-    $('resetBtn').addEventListener('click', () => {
-      if (!window.confirm('确定要重置直播进度吗？热度、解锁和关注都会清空。')) return;
-      state.heat = 200;
-      state.followed = false;
-      state.seenTools = [];
-
-      save();
-      startCustomer(0);
-      refreshHUD();
-      toast('已重置直播进度');
-    });
-
-    $('gesture').onclick=enterView;
+    $('gesture').onclick=()=>{if(state.patch)return toast('请先撕完鼻贴');if(state.tool==='view') panel('angles');else enterView();};
+    $('mainAction').onclick=()=>state.tool==='view'?selectTool(lastTool):panel('tools');
+    $('near').onclick=()=>{if(state.patch)return;resetFrame(nearZoom());panel();};
+    $('close').onclick=()=>panel();
+    document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>panel(b.dataset.open));
+    $('distance').value=distance;
+    $('distance').oninput=e=>{distance=+e.target.value;previewOffset();save();};
+    for(const b of document.querySelectorAll('[data-dir]')) b.onclick=()=>{direction=+b.dataset.dir;panel('position');save();};
     $('rotLeft').onclick=()=>turn(-.14,0);
     $('rotRight').onclick=()=>turn(.14,0);
     $('rotUp').onclick=()=>turn(0,.14);
     $('rotDown').onclick=()=>turn(0,-.14);
-    $('rotReset').onclick=()=>{if(!state.patch){release();Object.assign(state.view,{angle:0,pitch:0,zoom:1});}};
-    $('zoomIn').addEventListener('click', () => { state.view.zoom = Math.min(1.6, state.view.zoom + 0.12); });
-    $('zoomOut').addEventListener('click', () => { state.view.zoom = Math.max(0.8, state.view.zoom - 0.12); });
+    $('rotReset').onclick=()=>{if(!state.patch){resetFrame(1);panel();}};
+    $('zoomIn').onclick=()=>zoomTo(state.view.zoom+.4);
+    $('zoomOut').onclick=()=>zoomTo(state.view.zoom-.4);
+    canvas.onwheel=e=>{e.preventDefault();if(!state.patch)zoomTo(state.view.zoom-Math.sign(e.deltaY)*.22);};
 
     $('soundBtn').addEventListener('click', () => {
       state.soundOn = !state.soundOn;
@@ -1416,30 +1327,20 @@
       if (state.soundOn) beep(700, 0.06);
     });
 
-    $('helpBtn').addEventListener('click', () => { $('helpModal').hidden = false; });
-    $('helpOk').addEventListener('click', () => { $('helpModal').hidden = true; });
-    $('unlockOk').addEventListener('click', () => { $('unlockModal').hidden = true; });
-
     $('retryCustomer').addEventListener('click', () => {
       $('resultModal').hidden = true;
       startCustomer(state.customerIdx);
     });
 
     $('nextCustomer').addEventListener('click', () => {
-      const next = state.customerIdx + 1;
-      if (next >= CUSTOMERS.length) { toast('所有顾客都护理完啦！'); $('resultModal').hidden = true; return; }
-      if (state.heat < CUSTOMERS[next].unlock) {
-        toast('热度达到 ' + CUSTOMERS[next].unlock + ' 解锁 ' + CUSTOMERS[next].name);
-        return;
-      }
+      const next=(state.customerIdx+1)%CUSTOMERS.length;
       $('resultModal').hidden = true;
       startCustomer(next);
     });
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        $('helpModal').hidden = true;
-        $('unlockModal').hidden = true;
+        panel();
       }
     });
   }

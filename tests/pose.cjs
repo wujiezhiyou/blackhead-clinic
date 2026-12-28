@@ -12,7 +12,6 @@ const assert=require('node:assert/strict');
  const mouse=page.mouse,wait=n=>page.waitForTimeout(n);
  const shot=id=>page.locator('#stage').screenshot({path:`shot-${id}.png`});
  assert(await run(()=>window.__bhDebug.head.mesh.isMesh));
- await page.addStyleTag({content:'.danmaku-layer,.hint-bar,.tutorial-tip,.stage-top{visibility:hidden!important}'});
  const turn=async(id,n)=>{for(let i=0;i<n;i++)await click('#rot'+id);await wait(400)};
  await turn('Down',3);await shot('down');await turn('Reset',1);await turn('Up',4);await shot('up');await turn('Left',4);await shot('sideup');
  await tool('ring');await page.locator('#stage').scrollIntoViewIfNeeded();

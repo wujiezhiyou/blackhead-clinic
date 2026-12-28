@@ -1,42 +1,5 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-  <meta name="theme-color" content="#ffeef3" />
-  <title>孔孔诊所 · 拔黑头直播间</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>" />
-  <link rel="stylesheet" href="style.css?v=8" />
-</head>
-<body>
-<div id="app">
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo">🩺</span>
-      <div class="brand-text">
-        <strong>孔孔诊所</strong>
-        <span>拔黑头直播间</span>
-      </div>
-      <span class="live-badge"><i></i>LIVE</span>
-    </div>
-    <div class="heat-box">
-      <div class="heat-top">
-        <span class="heat-label">🔥 直播间热度</span>
-        <strong id="heatNum">200</strong>
-        <span id="nextUnlock" class="next-unlock"></span>
-      </div>
-      <div class="heat-bar">
-        <div id="heatFill"></div>
-        <div id="heatMarks"></div>
-      </div>
-    </div>
-    <div class="top-actions">
-      <button id="helpBtn" class="round-btn" title="玩法说明" aria-label="玩法说明">?</button>
-      <button id="soundBtn" class="round-btn" title="声音开关" aria-label="声音开关">🔊</button>
-    </div>
-  </header>
-
-  <main class="main">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>孔孔诊所 · 面部护理</title><link rel="stylesheet" href="style.css?v=9"></head><body>
+<svg width="0" height="0" style="position:absolute"><defs><symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 17h10m4 0h4M8 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></symbol><symbol id="i-position" viewBox="0 0 24 24"><path d="M12 2a3 3 0 1 0 .01 0M5 21v-5a7 7 0 0 1 14 0v5M9 21v-5a3 3 0 0 1 6 0v5"/></symbol><symbol id="i-care" viewBox="0 0 24 24"><path d="M9 7V3h6v4M6 12q0-5 6-5t6 5v8q0 2-2 2H8q-2 0-2-2zM6 13h12"/></symbol><symbol id="i-tools" viewBox="0 0 24 24"><path d="M3 20l5-5 2 2-5 5zM8 15l9-12q2-2 4 0t0 4L10 17M15 18a4 4 0 1 1 3 4M14 15l1 4 4-1"/></symbol><symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM17 10l5 5m0-5-5 5"/></symbol><symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM17 9q3 3 0 6M20 6q6 6 0 12"/></symbol><symbol id="i-turn" viewBox="0 0 24 24"><path d="M7 8a5 6 0 1 0 10 0 5 6 0 1 0-10 0M4 13c-10 9 26 9 16 0M6 16l-3-3-1 4"/></symbol></defs></svg>
     <section class="stage" id="stage">
       <canvas id="game" aria-label="拔黑头游戏区域"></canvas>
       <button id="paper" hidden></button>
@@ -46,133 +9,35 @@
         <div>左右旋转 · 上下倾斜 <button id="inspectClose">继续护理</button></div>
       </section>
       <button id="tank" hidden></button>
-      <div class="stage-top">
-        <div class="viewers">👀 <span id="viewerNum">0</span> 人在看</div>
-        <div class="customer-pill" id="customerPill">小林 · 油皮少女</div>
-      </div>
-      <div class="danmaku-layer" id="danmakuLayer"></div>
-      <div class="view-ctrls">
-        <button class="vbtn" id="gesture" aria-pressed="true" title="拖动脸部调整视角">转头</button>
-        <button class="vbtn" id="rotLeft" title="向左转视角">◀</button>
-        <button class="vbtn wide" id="rotReset">正面</button>
-        <button class="vbtn" id="rotRight" title="向右转视角">▶</button>
-        <button class="vbtn" id="rotUp" title="仰头查看鼻底">仰头</button>
-        <button class="vbtn" id="rotDown" title="低头">低头</button>
-        <span class="vsep"></span>
-        <button class="vbtn" id="zoomOut" title="缩小">－</button>
-        <button class="vbtn" id="zoomIn" title="放大">＋</button>
-      </div>
-      <div class="hint-bar" id="hintBar"></div>
-      <div class="toast-wrap" id="toastWrap"></div>
-      <div class="unlock-banner" id="unlockBanner"></div>
-      <div class="tutorial-tip" id="tutorialTip"></div>
-    </section>
-
-    <aside class="panel">
-      <section class="card customers-card">
-        <div class="card-title">
-          <span>👥 今天护理谁</span>
-          <span id="progressText" class="chip">0/0 已清理</span>
-        </div>
-        <div class="customer-row" id="customerRow"></div>
+<div class="counts"><span>剩余<b id="left"></b></span><span>已清理<b id="clean"></b></span></div>
+<button id="gesture"><svg aria-hidden="true"><use href="#i-turn"/></svg><span>拖动旋转</span></button>
+<div id="toastWrap"></div><div id="residue" hidden></div>
+<nav><button data-open="settings"><svg aria-hidden="true"><use href="#i-settings"/></svg>设置</button><button id="soundBtn"></button><button data-open="position"><svg aria-hidden="true"><use href="#i-position"/></svg>工具位置</button><button id="mainAction"></button><button data-open="tools"><svg aria-hidden="true"><use href="#i-tools"/></svg>换工具</button></nav>
+<div class="view-ctrls"><button id="zoomIn" aria-label="放大">＋</button><button data-open="angles" id="scale"></button><button id="zoomOut" aria-label="缩小">−</button></div>
+<div id="tray" hidden><button id="close" aria-label="关闭">×</button>
+<section id="angles" hidden><h2>视角微调</h2><div class="row"><button id="rotLeft">左转</button><button id="rotUp">仰头</button><button id="rotDown">低头</button><button id="rotRight">右转</button></div><div class="row"><button id="rotReset">正面全脸</button><button id="near">鼻部近景</button></div><p>旋转模式下单指转头，双指缩放或移动画面。</p></section>
+<section id="tools" hidden><h2>选择护理工具</h2><div id="toolGrid"></div><div id="toolOptions"></div></section>
+<section id="position" hidden><h2>工具位置</h2><div class="offset-demo" aria-hidden="true"></div><label class="row">指下<input id="distance" type="range" min="0" max="96">远</label><div class="row"><button data-dir="-1">左上</button><button data-dir="0">正上</button><button data-dir="1">右上</button></div><p>调整触屏落点与手指的距离，转头、贴鼻贴不受影响。</p></section>
+<section id="settings" hidden><h2>护理设置</h2><p>更换顾客将重新开始护理</p><div id="customerRow"></div>
         <form id="recipe">
           <label>等级<select id="grade"><option value="0">混合</option><option value="1">浅层</option><option value="2">中层</option><option value="3">深层</option></select></label>
           <label>角栓<select id="lengthMode"><option value="0">随机</option><option value="1">短</option><option value="2">中</option><option value="3">长</option></select></label>
           <label>密度<select id="density"><option value="1">标准</option><option value="2" selected>密集</option><option value="4">超密</option></select></label>
           <button class="opt-btn" type="submit">重新开局</button>
         </form>
-        <div class="skin-meter">
-          <span>皮肤泛红</span>
-          <div class="meter"><i id="irritationFill"></i></div>
-          <em id="irritationText">0%</em>
-        </div>
-      </section>
-
-      <section class="card tools-card">
-        <div class="card-title">
-          <span>🧰 工具台</span>
-          <span class="sub">选中工具后在面部 T 区和下巴按住 / 拖动</span>
-        </div>
-        <div class="tool-grid" id="toolGrid"></div>
-        <div class="tool-options" id="toolOptions"></div>
-      </section>
-
-      <section class="card live-card">
-        <div class="card-title">
-          <span>💬 直播间互动</span>
-          <span class="sub">互动涨热度，解锁高阶工具</span>
-        </div>
-        <div class="live-grid">
-          <button class="act act-follow" id="followBtn">
-            <span class="act-ico">➕</span>
-            <span class="act-txt">关注主播</span>
-            <span class="act-sub">+1500 热度</span>
-          </button>
-          <button class="act act-like" id="likeBtn">
-            <span class="act-ico">❤️</span>
-            <span class="act-txt">点赞</span>
-            <span class="act-sub">+15 热度/次</span>
-          </button>
-          <button class="act act-comment" id="commentBtn">
-            <span class="act-ico">💬</span>
-            <span class="act-txt">发评论</span>
-            <span class="act-sub">+100 热度/条</span>
-          </button>
-          <button class="act act-share" id="shareBtn">
-            <span class="act-ico">🔗</span>
-            <span class="act-txt">分享直播间</span>
-            <span class="act-sub">+600 热度</span>
-          </button>
-        </div>
-        <button class="link-btn" id="resetBtn">重置直播进度</button>
-      </section>
-    </aside>
-  </main>
-
-  <div class="modal" id="unlockModal" hidden>
-    <div class="modal-card unlock-card">
-      <div class="modal-spark">✨🔓✨</div>
-      <h2>解锁新工具！</h2>
-      <div class="unlock-tool-name" id="unlockToolName">🪝 镊子</div>
-      <p id="unlockToolDesc"></p>
-      <button class="primary-btn" id="unlockOk">去试试</button>
-    </div>
-  </div>
-
+<p>皮肤泛红 <span id="irritationText"></span> · <span id="hintBar"></span></p></section></div></section>
   <div class="modal" id="resultModal" hidden>
     <div class="modal-card result-card">
       <div class="stars" id="resultStars">⭐⭐⭐</div>
       <h2 id="resultTitle">焕然一新！</h2>
-      <div class="result-stats" id="resultStats"></div>
-      <div class="result-heat" id="resultHeat"></div>
-      <div class="modal-btns">
+      <div class="result-stats" id="resultStats"></div>      <div class="modal-btns">
         <button class="ghost-btn" id="retryCustomer">再护理一次</button>
         <button class="primary-btn" id="nextCustomer">下一位顾客 →</button>
       </div>
     </div>
-  </div>
-
-  <div class="modal" id="helpModal" hidden>
-    <div class="modal-card help-card">
-      <h2>玩法说明</h2>
-      <ul>
-        <li>长角栓会断裂，松手再处理剩余部分。白尖痘可用双指、圆环、镊子、针或净肤仪处理，擦净后再清残根。</li>
-        <li>🔧 选择工具后，在面部 T 区和下巴<strong>按住 / 拖动</strong>操作。</li>
-        <li>触屏护理时，手指放在目标下方，按上方准星瞄准。转头和鼻贴直接拖动。选工具后，再点一次同一工具或点「转头」切回手势。方向按钮可随时微调。</li>
-        <li>♨️ 先用<strong>热敷毛巾</strong>蒸软角栓，挤起来不疼、不容易断。</li>
-        <li>🤏 <strong>双指</strong>按住挤出一小片；◎ <strong>圆环按压棒</strong>按住渐进加力，滑动连续按压；🪝 <strong>镊子</strong>按住后慢慢往上拉能拔出完整的根。</li>
-        <li>🌀 <strong>负压净肤仪</strong>可吸角栓、白尖痘、脓液和血迹，满仓后点左下角清倒。</li>
-        <li>🩹 <strong>鼻贴</strong>拖中央移动，拖两端调宽。停手 2 秒后固定，晾干 2.5 秒，从右向左撕开。</li>
-        <li>🧽 拔完用<strong>纸巾或棉签</strong>擦干净残渣，全部擦净才结算，再用<strong>收敛水</strong>缩小毛孔、退红。</li>
-        <li>💬 关注、点赞、评论、分享都能涨直播间热度，热度解锁更多高阶工具！</li>
-      </ul>
-      <button class="primary-btn" id="helpOk">开始护理</button>
-    </div>
-  </div>
-</div>
-<script src="vendor/build/three.min.js"></script>
-<script src="head.js?v=8"></script>
-<script src="instruments.js?v=8"></script>
-<script src="game.js?v=8"></script>
+  </div><script src="vendor/build/three.min.js"></script>
+<script src="head.js?v=9"></script>
+<script src="instruments.js?v=9"></script>
+<script src="game.js?v=9"></script>
 </body>
 </html>
