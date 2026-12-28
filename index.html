@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#ffeef3" />
   <title>孔孔诊所 · 拔黑头直播间</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
 <div id="app">
@@ -52,6 +52,7 @@
       </div>
       <div class="danmaku-layer" id="danmakuLayer"></div>
       <div class="view-ctrls">
+        <button class="vbtn" id="gesture" aria-pressed="true" title="拖动脸部调整视角">转头</button>
         <button class="vbtn" id="rotLeft" title="向左转视角">◀</button>
         <button class="vbtn wide" id="rotReset">正面</button>
         <button class="vbtn" id="rotRight" title="向右转视角">▶</button>
@@ -157,6 +158,7 @@
       <ul>
         <li>长角栓会断裂，松手再处理剩余部分。白尖痘可用净肤仪吸取，或点破擦净后再挤。</li>
         <li>🔧 选择工具后，在面部 T 区和下巴<strong>按住 / 拖动</strong>操作。</li>
+        <li>拖动脸部转头。选工具后，再点一次同一工具或点「转头」切回手势。方向按钮可随时微调。</li>
         <li>♨️ 先用<strong>热敷毛巾</strong>蒸软角栓，挤起来不疼、不容易断。</li>
         <li>🤏 <strong>双指</strong>按住挤出一小片；◎ <strong>圆环按压棒</strong>对准单颗黑头或白尖痘下压；🪝 <strong>镊子</strong>按住后慢慢往上拉能拔出完整的根。</li>
         <li>🌀 <strong>负压净肤仪</strong>可吸角栓、白尖痘、脓液和血迹，满仓后点左下角清倒。</li>
@@ -169,8 +171,8 @@
   </div>
 </div>
 <script src="vendor/build/three.min.js"></script>
-<script src="head.js?v=6"></script>
-<script src="instruments.js?v=6"></script>
-<script src="game.js?v=6"></script>
+<script src="head.js?v=7"></script>
+<script src="instruments.js?v=7"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>

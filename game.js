@@ -60,7 +60,7 @@
     soundOn: saved ? saved.soundOn !== false : true,
     customerIdx: saved && typeof saved.customerIdx === 'number' ? saved.customerIdx : 0,
     seenTools: saved && Array.isArray(saved.seenTools) ? saved.seenTools : [],
-    tool: 'steam',
+    tool: 'view',
     options: { suction: 2 },
     tank:[], capacity:120,
     pores: [],
@@ -135,10 +135,30 @@
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
+  let drag=null;
+  function enterView() {
+    if(state.patch || state.review) return;
+    release();
+    state.tool='view';
+    $('hintBar').textContent='拖动脸部转头 · 选工具开始护理';
+    refreshHUD();
+  }
+    function turn(dx,dy) {
+      if(state.patch) return toast('撕完鼻贴后再转头哦');
+      if(input.down)release();
+      const v=state.view;
+      v.angle=Math.max(-.6,Math.min(.6,v.angle+dx));
+      v.pitch=Math.max(-.42,Math.min(.56,v.pitch+dy));
+    }
   canvas.addEventListener('pointerdown', (e) => {
-    if (state.done || !e.isPrimary) return;
+    if (state.done || state.review || drag || input.down || !e.isPrimary || e.button!==0) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     const pt = getPos(e);
+    if(state.tool==='view') {
+      drag={id:e.pointerId,...pt};
+      canvas.classList.add('turning');
+      return;
+    }
     input.down = true;
     input.inside = true;
     input.x = pt.x;
@@ -161,6 +181,13 @@
   canvas.addEventListener('pointermove', (e) => {
     if (!e.isPrimary) return;
     const pt = getPos(e);
+    if(drag) {
+      if(drag.id!==e.pointerId)return;
+      const scale=1/(R*state.view.zoom);
+      turn((pt.x-drag.x)*scale,(drag.y-pt.y)*scale);
+      Object.assign(drag,pt);
+      return;
+    }
     if (input.down) {
       moveStrip(pt);
       input.dx += pt.x - input.x;
@@ -171,7 +198,10 @@
     input.inside = true;
   });
 
-  function release() {
+  function release(e) {
+    if(e && (!e.isPrimary || (drag && drag.id!==e.pointerId))) return;
+    drag=null;
+    canvas.classList.remove('turning');
     if(state.patch) {
       if(state.patch.sizing) {state.patch.handle=null;state.patch.lockAt=performance.now()+2000;}
       state.patch.drag=false;
@@ -184,6 +214,7 @@
   }
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)release();});
   canvas.addEventListener('pointerleave', () => { input.inside = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -250,8 +281,8 @@
     state.pores = generatePores(c.pores);
     state.total = state.pores.length;
     $('customerPill').textContent = c.ico + ' ' + c.name + ' · ' + c.tag;
-    refreshHUD();
-    showTip('开始护理 ' + c.name + '：' + c.tag + '，先用热敷毛巾蒸一蒸吧～', 3200);
+    enterView();
+    showTip('上下左右拖动脸部转头，选工具开始护理', 2600);
     save();
   }
 
@@ -1162,7 +1193,9 @@
   function renderOptions() {
     const box = $('toolOptions');
     const t = TOOLS.find((x) => x.id === state.tool);
-    if (!t) { box.innerHTML = ''; return; }
+    $('gesture').setAttribute('aria-pressed',String(!t));
+    canvas.classList.toggle('view-mode',!t);
+    if (!t) { box.innerHTML = '<div class="opt-title">拖动转头</div>上滑仰头，下滑低头。选工具后，再点一次该工具或点「转头」即可切回。'; return; }
     let html = '<div class="opt-title">' + t.ico + ' ' + t.name + '</div><div>' + t.tip + '</div>';
     if (t.id === 'vacuum') {
       const p = state.options.suction || 2;
@@ -1241,6 +1274,7 @@
 
   /* ---------- 工具选择 ---------- */
   function selectTool(id) {
+    if(id===state.tool && !state.review && !state.patch) return enterView();
     const t = TOOLS.find((x) => x.id === id);
     if (!t) return;
     if (state.heat < t.unlock) { toast('🔒 热度达到 ' + t.unlock + ' 解锁「' + t.name + '」'); return; }
@@ -1260,7 +1294,7 @@
 
   /* ---------- 事件绑定 ---------- */
   function bindEvents() {
-    window.addEventListener('blur',release);
+    window.addEventListener('blur',()=>release());
     document.querySelector('.view-ctrls').addEventListener('click',e=>{
       if(state.patch) { e.stopPropagation();toast('请先撕完鼻贴'); }
     },true);
@@ -1316,20 +1350,14 @@
       state.heat = 200;
       state.followed = false;
       state.seenTools = [];
-      state.tool = 'steam';
+
       save();
       startCustomer(0);
       refreshHUD();
       toast('已重置直播进度');
     });
 
-    function turn(dx,dy) {
-      if(state.patch) return toast('撕完鼻贴后再转头哦');
-      if(input.down)release();
-      const v=state.view;
-      v.angle=Math.max(-.6,Math.min(.6,v.angle+dx));
-      v.pitch=Math.max(-.42,Math.min(.56,v.pitch+dy));
-    }
+    $('gesture').onclick=enterView;
     $('rotLeft').onclick=()=>turn(-.14,0);
     $('rotRight').onclick=()=>turn(.14,0);
     $('rotUp').onclick=()=>turn(0,.14);
@@ -1388,9 +1416,7 @@
     bindEvents();
     const idx = state.customerIdx >= 0 && state.customerIdx < CUSTOMERS.length ? state.customerIdx : 0;
     startCustomer(idx);
-    selectTool('steam');
-    refreshHUD();
-    showTip('欢迎来到孔孔诊所！先选热敷毛巾，按住黑头附近蒸一蒸～', 3500);
+
     requestAnimationFrame(loop);
   }
 

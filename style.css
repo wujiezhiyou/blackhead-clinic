@@ -612,3 +612,6 @@ button { font-family: inherit; cursor: pointer; }
 @media(max-width:375px){#tank{bottom:98px}}
 .stage.collecting .danmaku-layer { visibility:hidden }
 @media(max-width:490px){.view-ctrls{left:5px;right:5px;justify-content:center;gap:3px}.view-ctrls .vbtn{padding:0 5px;min-width:30px;font-size:13px;white-space:nowrap}.view-ctrls .vsep{display:none}}
+#gesture[aria-pressed=true]{background:#c42e5c;color:white;border-color:#ae234d}
+#game.view-mode{cursor:grab}#game.turning{cursor:grabbing}
+@media(max-width:370px){.view-ctrls .vbtn{min-width:26px;padding:0 3px;font-size:12px}}
