@@ -1,0 +1,1338 @@
+/* 孔孔诊所 · 拔黑头直播间 —— 核心玩法 */
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const SAVE_KEY = 'blackhead-clinic-v1';
+  const HEAT_MAX = 7000;
+  const STRIP_WAIT = 2.5;
+
+  const TOOLS = [
+    { id: 'steam',    name: '热敷毛巾', ico: '♨️', unlock: 0,    tip: '按住黑头附近来回擦，蒸软角栓' },
+    { id: 'press',    name: '挤压棒',   ico: '👆', unlock: 0,    tip: '按住黑头别松手，慢慢挤出来' },
+    { id: 'tweezers', name: '镊子',     ico: '🪝', unlock: 800,  tip: '按住黑头后慢慢向上拉，拔出完整的根' },
+    { id: 'vacuum',   name: '负压净肤仪', ico: '🌀', unlock: 1600, tip: '按住吸取角栓、白尖痘和残留，点左下角清倒' },
+    { id: 'strip',    name: '鼻贴',     ico: '🩹', unlock: 2600, tip: '拖中央移动，拉两端调宽，停手 2 秒后收干，再向左撕' },
+    { id: 'swab',     name: '棉签',     ico: '🧽', unlock: 3800, tip: '拖动擦掉拔完黑头留下的残渣' },
+    { id: 'toner',    name: '收敛水',   ico: '🧴', unlock: 5000, tip: '拖动涂在毛孔上，收缩毛孔、缓解泛红' },
+    { id: 'tissue', name: '纸巾', ico: '🧻', unlock: 0, tip: '按住擦掉角栓、脓液和血迹' },
+    { id: 'needle',   name: '粉刺针',   ico: '📌', unlock: 0, tip: '点白尖痘痘，再用纸巾擦净后处理残根' }
+  ];
+
+  const CUSTOMERS = [
+    { id: 'lin',    name: '小林', ico: '👧', tag: '油皮少女',   pores: 12, unlock: 0,    stars: '★☆☆' },
+    { id: 'may',    name: '阿May', ico: '👩', tag: '混油皮',    pores: 18, unlock: 1200, stars: '★★☆' },
+    { id: 'zhou',   name: '老周', ico: '🧔', tag: '重度黑头',   pores: 26, unlock: 2800, stars: '★★★' },
+    { id: 'nainai', name: '奶奶', ico: '👵', tag: '干皮要温柔', pores: 16, unlock: 4200, stars: '★★☆' }
+  ];
+
+  const DANMAKU_POOL = [
+    '这鼻子也太干净了吧', '求上镊子！！', '热敷一下不疼', '看着好爽', '负压净肤仪给我拉满',
+    '主播手法好稳', '我也想被清黑头', '鼻贴来一片', '这颗好大！', '已经关注了',
+    '温柔一点啊', '看完自己的鼻子沉默了'
+  ];
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  /* ---------- 存档 ---------- */
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function save() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        heat: state.heat, followed: state.followed, soundOn: state.soundOn,
+        customerIdx: state.customerIdx, seenTools: state.seenTools
+      }));
+    } catch (e) {}
+  }
+
+  const saved = loadSave();
+
+  const state = {
+    heat: saved ? saved.heat : 200,
+    followed: saved ? !!saved.followed : false,
+    soundOn: saved ? saved.soundOn !== false : true,
+    customerIdx: saved && typeof saved.customerIdx === 'number' ? saved.customerIdx : 0,
+    seenTools: saved && Array.isArray(saved.seenTools) ? saved.seenTools : [],
+    tool: 'steam',
+    options: { suction: 2 },
+    tank:[], capacity:120,
+    pores: [],
+    total: 0,
+    cleansed: 0,
+    roots: 0,
+    irritation: 0,
+    particles: [],
+    patch: null,
+    view: { angle: 0, zoom: 1 },
+    shake: 0,
+    done: false
+  };
+
+  /* ---------- 画布 ---------- */
+  const stage = $('stage');
+  const canvas = $('game');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, DPR = 1, cx = 0, cy = 0, R = 200;
+
+  function resize() {
+    const rect = stage.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(1, rect.width);
+    H = Math.max(1, rect.height);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cx = W / 2;
+    cy = H * 0.55;
+    R = Math.min(W * 0.42, H * 0.345);
+  }
+  window.addEventListener('resize', resize);
+
+  /* ---------- 投影：把鼻头局部坐标（1 = R）映射到屏幕 ---------- */
+  // Orthographic yaw of a textured height field. Distances are in face radii.
+  const head=buildHead();
+  function depth(x,y) {
+    if(head) return head.surface(x,y);
+    const bump=(w,h,dy)=>Math.exp(-((x/w)**2+((y-dy)/h)**2));
+    return .55*Math.sqrt(Math.max(0,1-(x/1.18)**2-((y+.18)/1.8)**2))-.29
+      +.24*bump(.21,.21,0)+.14*bump(.14,.48,-.28)+.075*bump(.38,.22,.51);
+  }
+  function yaw(x,y,a) { return x*Math.cos(a)+depth(x,y)*Math.sin(a); }
+  function project(p) {
+    const scale=R*state.view.zoom, a=state.view.angle;
+    const u=yaw(p.x,p.y,a);
+    // Reject far-side pores behind a fold, even if their own normal faces forward.
+    if(a && p.projectionKey!==a) {
+      const dir=Math.sign(a);p.occluded=false;
+      for(let i=1;i<=36;i++) {
+        if(dir*(yaw(p.x-dir*i*.012,p.y,a)-u)>0) {p.occluded=true;break;}
+      }
+      p.projectionKey=a;
+    }
+    return {x:cx+u*scale,y:cy+p.y*scale,r:Math.max(1.05,p.r*scale),
+      hidden:a!==0 && p.occluded};
+  }
+
+  /* ---------- 输入 ---------- */
+  const input = { down: false, inside: false, x: 0, y: 0, dx: 0, dy: 0 };
+
+  function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state.done || !e.isPrimary) return;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    const pt = getPos(e);
+    input.down = true;
+    input.inside = true;
+    input.x = pt.x;
+    input.y = pt.y;
+    input.dx = 0;
+    input.dy = 0;
+    input.target = nearestPore(pt.x,pt.y,2.5);
+    input.startX = pt.x;
+    input.startY = pt.y;
+    input.spent = false;
+    input.used = new Set();
+    stage.classList.add('working');
+    onPress(pt);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!e.isPrimary) return;
+    const pt = getPos(e);
+    if (input.down) {
+      moveStrip(pt);
+      input.dx += pt.x - input.x;
+      input.dy += pt.y - input.y;
+    }
+    input.x = pt.x;
+    input.y = pt.y;
+    input.inside = true;
+  });
+
+  function release() {
+    if(state.patch) {
+      if(state.patch.sizing) {state.patch.handle=null;state.patch.lockAt=performance.now()+2000;}
+      state.patch.drag=false;
+    }
+    input.target = null;
+    input.down = false;
+    stage.classList.remove('working');
+    input.dx = 0;
+    input.dy = 0;
+  }
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('pointerleave', () => { input.inside = false; });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  /* ---------- 生成毛孔 ---------- */
+  function generatePores(n) {
+    const list=[];
+    const density=+$('density').value;
+    function add(x,y,spot=false) {
+      const level=+$('grade').value || pick([1,1,2,2,3]);
+      const length=+$('lengthMode').value || (level===3 ? 3 : pick([1,2,level]));
+      const mass=length*rand(.83,1.18);
+      list.push({x,y,level,length,mass,remaining:mass,seed:Math.random(),
+        r:spot ? .041:rand(.008,.014)/Math.sqrt(density),hard:level/3,
+        soft:0,spot,poked:false,extracted:false,shrunk:0,progress:0,red:0,broken:false,debris:[]});
+    }
+    add(0,0);
+    add(-.44,-.06,true);add(.38,-.87,true);
+    if(n>15) add(.38,.24,true);
+    function cluster(x,y,w,h,count) {
+      let placed=0;
+      for(let j=0;j<5000 && placed<count;j++) {
+        const a=rand(0,Math.PI*2),r=Math.sqrt(Math.random());
+        const u=x+w*r*Math.cos(a),v=y+h*r*Math.sin(a);
+        if(list.some(q=>Math.hypot(q.x-u,q.y-v)<(q.spot ? .073:.032/Math.sqrt(density)))) continue;
+        add(u,v);placed++;
+      }
+    }
+    cluster(0,-.025,.305,.14,Math.round((42+n)*density));
+    cluster(0,-.39,.105,.255,Math.round(n*density));
+    cluster(0,-.96,.355,.113,n+6);
+    cluster(0,.82,.246,.09,n);
+    return list;
+  }
+  function blocked(p) { return p.spot && (!p.poked || p.debris.some(d=>d.kind==='pus')); }
+  function radius(tool) {
+    const scale=R*state.view.zoom;
+    return tool==='vacuum' ? Math.max(41,scale*(.28+.036*state.options.suction)) : Math.max(27,.205*scale);
+  }
+
+  function startCustomer(idx) {
+    release();
+    contact.force = 0;state.tank.length=0;
+    state.review=null;
+    $('inspect').hidden=true;
+    state.customerIdx = idx;
+    const c = CUSTOMERS[idx];
+    state.total = c.pores;
+    state.cleansed = 0;
+    state.roots = 0;
+    state.irritation = 0;
+    state.done = false;
+    state.patch = null;
+    state.particles = [];
+    state.view.angle = 0;
+    state.view.zoom = 1;
+    state.pores = generatePores(c.pores);
+    state.total = state.pores.length;
+    $('customerPill').textContent = c.ico + ' ' + c.name + ' · ' + c.tag;
+    refreshHUD();
+    showTip('开始护理 ' + c.name + '：' + c.tag + '，先用热敷毛巾蒸一蒸吧～', 3200);
+    save();
+  }
+
+  /* ---------- 工具逻辑 ---------- */
+  function nearestPore(x, y, extra) {
+    let best = null, bestD = Infinity;
+    for (const p of state.pores) {
+      if (p.extracted) continue;
+      const s = project(p);
+      if (s.hidden) continue;
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d < s.r * (extra || 1.6) + 10 && d < bestD) { best = p; bestD = d; }
+    }
+    return best;
+  }
+
+  function poresInRadius(x, y, rad) {
+    const out = [];
+    for (const p of state.pores) {
+      if (p.extracted) continue;
+      const s = project(p);
+      if (s.hidden) continue;
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d <= rad + s.r) out.push({ p: p, d: d, s: s });
+    }
+    return out;
+  }
+
+  function extractPore(p, mode) {
+    if (p.extracted) return;
+    p.extracted = true;
+
+    p.progress = 0;
+    p.remaining=0;
+    state.cleansed++;
+    if (mode==='root') state.roots++;
+    state.heat+=4;
+    dirty=true;
+  }
+
+  function onPress(pt) {
+    if (state.done) return;
+    if (state.tool === 'needle') poke(pt);
+    else if (state.tool === 'strip') {
+      if (state.patch) beginPeel(pt);
+      else placePatch(pt);
+    }
+  }
+
+  function poke(pt) {
+    const p=nearestPore(pt.x,pt.y,2.5);
+    if(!p || p.poked) return;
+    p.poked=true;
+    p.red=1;
+    state.irritation+=1.5;
+    if(p.spot) {
+      deposit(p,'pus',1.4);deposit(p,'blood',.32);
+      toast('可用净肤仪吸走，或用纸巾擦净');
+    } else p.soft=Math.max(.42,p.soft);
+    beep(510,.05);
+  }
+
+  const stripShape=new Path2D('M-1 -.36 Q-.97 -.82 -.66 -.62 Q-.42 -.55 -.24 -.92 Q0 -1.24 .24 -.92 Q.42 -.55 .66 -.62 Q.97 -.82 1 -.36 L.93 .48 Q.87 .85 .54 .53 Q.36 .39 .2 .72 Q0 1 -.2 .72 Q-.36 .39 -.54 .53 Q-.87 .85 -.93 .48Z');
+  function stripFrame(patch) {
+    const pos=project({x:0,y:-.03,r:0});
+    const unit=R*state.view.zoom;
+    return {x:pos.x+(patch.dx||0)*unit,y:pos.y+(patch.dy||0)*unit,w:patch.span*unit,h:.32*unit};
+  }
+  function placePatch(pt) {
+    const {x,y,w,h}=stripFrame({span:.52});
+    if(Math.abs(pt.x-x)>w || Math.abs(pt.y-y)>h) return toast('请在鼻尖按下，向两侧拉伸');
+    state.patch={span:.56,t:0,ready:false,sizing:true,edge:1,items:[],dx:0,dy:0,seen:new Set()};
+    beginPeel(pt);
+    beep(420,.08);
+  }
+  function beginPeel(pt) {
+    const a=state.patch, {x,y,w,h}=stripFrame(a);
+    if(a.sizing) {
+      const side=Math.abs(pt.x-x)>w-Math.min(w*.4,24) ? Math.sign(pt.x-x):0;
+      a.handle={side,dx:a.dx,dy:a.dy,span:a.span};
+      return;
+    }
+    if(!a.ready) return toast('等鼻贴干透再撕');
+    if(Math.abs(pt.x-x-w*a.edge)>Math.max(26,w*.36) || Math.abs(pt.y-y)>h+15) return toast('抓住粉色边缘，向左撕');
+    a.drag=true;
+  }
+  function moveStrip(pt) {
+    const a=state.patch;
+    if(!a || !input.down) return;
+    const {x,y,w,h}=stripFrame(a);
+    if(a.sizing) {
+      const g=a.handle;if(!g) return;
+      const unit=R*state.view.zoom, delta=(pt.x-input.startX)/unit;
+      const limit=Math.min(1.04,(W/2-17)/unit);
+      if(g.side) {
+        const fixed=g.dx-g.side*g.span;
+        a.span=Math.max(.27,Math.min((limit-g.side*fixed)/2,g.span+g.side*delta/2));
+        a.dx=fixed+g.side*a.span;
+      } else {
+        const reach=limit-a.span;
+        a.dx=Math.max(-reach,Math.min(reach,g.dx+delta));
+        a.dy=Math.max(-.65,Math.min(.45,g.dy+(pt.y-input.startY)/unit));
+      }
+      return;
+    }
+    if(!a.drag) return;
+    a.edge=Math.max(-1,Math.min(a.edge,(pt.x-x)/w));
+    for(const p of state.pores) {
+      if(p.extracted || blocked(p) || input.used.has(p) || a.seen.has(p)) continue;
+      const pos=project(p), u=(pos.x-x)/w,v=(pos.y-y)/h;
+      if(pos.hidden || u<a.edge || !stripHit.isPointInPath(stripShape,u,v)) continue;
+      a.seen.add(p);
+      const amount=separate(p,'strip');
+      a.items.push({u,v,amount,whole:p.extracted && !p.broken});
+    }
+    if(a.edge<=-.96) {
+      state.patch=null;state.review=a.items;
+      $('stripCount').textContent=`粘起 ${a.items.length} 颗 · 完整 ${a.items.filter(q=>q.whole).length} 颗 · ${a.items.filter(q=>!q.whole).length} 颗有断裂`;
+      $('inspect').hidden=false;
+      spin=.12;tilt=.57;drawSample();release();refreshHUD();
+    }
+  }
+  const stripHit=document.createElement('canvas').getContext('2d');
+  const sample=$('sample');
+  let spin=0,tilt=0,dragStart=null;
+  function drawSample() {
+    const c=sample.getContext('2d');
+    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,760,480);
+    c.translate(380,262);
+    const magnify=Math.min(1.52,195/(Math.hypot(199*Math.sin(spin),103*Math.cos(spin))*Math.cos(tilt)+83*Math.sin(tilt)));
+    c.scale(magnify,magnify);
+    const a=Math.cos(spin),b=Math.sin(spin),foreshorten=Math.cos(tilt);
+    c.save();c.scale(1,foreshorten);c.rotate(spin);c.scale(199,103);
+    c.fillStyle='#fff9ef';c.fill(stripShape);c.restore();
+    const points=state.review.map(q=>({...q,x:199*q.u*a-103*q.v*b,y:(199*q.u*b+103*q.v*a)*foreshorten}));
+    for(const q of points.sort((l,r)=>l.y-r.y)) {
+      const h=(8+q.amount*27)*Math.sin(tilt);
+      c.lineCap='round';c.lineWidth=5;c.strokeStyle=q.whole?'#d8ae69':'#b27c4b';
+      c.beginPath();c.moveTo(q.x,q.y);c.lineTo(q.x+2,q.y-h);c.stroke();
+      dot(c,q.x+2,q.y-h,3.2,q.whole?'#61432d':'#ad6737');
+    }
+  }
+  sample.onpointerdown=e=>{sample.setPointerCapture(e.pointerId);dragStart={x:e.clientX,y:e.clientY,spin,tilt};};
+  sample.onpointermove=e=>{
+    if(!dragStart) return;
+    spin=dragStart.spin+(e.clientX-dragStart.x)*.018;
+    tilt=Math.max(.03,Math.min(1.42,dragStart.tilt+(dragStart.y-e.clientY)*.014));drawSample();
+  };
+  sample.onlostpointercapture=()=>{dragStart=null;};
+  $('inspectClose').onclick=()=>{state.review=null;$('inspect').hidden=true;};
+
+  /* ---------- 每帧更新 ---------- */
+  const contact = {force:0,x:0,y:0};
+  let dirty=false;
+  function deposit(p,kind,amount) {
+    const press=kind==='plug' && state.tool==='press';
+    p.debris.push({kind,amount,age:0,alpha:1,angle:rand(0,Math.PI*2),
+      curl:press ? (p.broken ? .45:1.3+p.seed) : rand(.7,1.5),
+      lean:press ? (p.seed-.5)*14:0, snapped:p.remaining>0});
+    dirty=true;
+  }
+  function portion(p,tool) {
+    const whole=tool==='tweezers' && (p.soft>.45 || p.poked);
+    const limit=(.86+.68*p.seed+.78*p.soft+.32*Number(p.poked))*(tool==='vacuum'?1.18:1);
+    if(whole || p.remaining<=limit || p.remaining<.67) return p.remaining;
+    return p.remaining*(p.broken ? .64:.55+.18*p.seed);
+  }
+  function separate(p,tool) {
+    const amount=portion(p,tool);
+    p.remaining=Math.max(0,p.remaining-amount);
+    p.progress=0;
+    if(tool==='vacuum') collect(p,'plug',amount);
+    else if(tool!=='strip') deposit(p,'plug',amount);
+    if(p.remaining<.001) extractPore(p,p.broken?'tear':'root');
+    else {p.broken=true;p.red=.8;}
+    return amount;
+  }
+  const full=()=>state.tank.length>=state.capacity;
+  function tankLabel() {
+    $('tank').hidden=state.tool!=='vacuum';
+    stage.classList.toggle('collecting',state.tool==='vacuum');
+    $('tank').classList.toggle('full',full());
+    $('tank').textContent=`${full()?'已满 ':''}${state.tank.length}/${state.capacity} · 清倒`;
+  }
+  function collect(p,kind,amount) {
+    const pos=project(p);
+    state.tank.push({kind,amount,x:pos.x,y:pos.y,at:performance.now(),seed:Math.random()});
+    if(full()) {toast('收集仓已满，点左下角清倒');beep(310,.15);}
+    dirty=true;
+  }
+  $('tank').onclick=()=>{
+    if(!state.tank.length) return;
+    state.tank.length=0;tankLabel();beep(370,.09);toast('收集仓已清空');
+  };
+  let nozzle={nx:0,ny:0,nz:1},lastPoint='';
+  function fitNozzle(x,y) {
+    const key=[x,y,skinKey].join(':');
+    if(key===lastPoint) return;
+    lastPoint=key;
+    nozzle=head ? head.hit(x,y,W,H) : {nx:0,ny:0,nz:1};
+  }
+  function vacuumArea(x,y,range,dt) {
+    fitNozzle(x,y);
+    if(!nozzle || full()) return [];
+    const near=[];
+    for(const p of state.pores) {
+      const pos=project(p);
+      if(pos.hidden) continue;
+      const dx=pos.x-x,dy=pos.y-y;
+      const d=Math.hypot(dx,dy,(dx*nozzle.nx+dy*nozzle.ny)/Math.max(.51,nozzle.nz));
+      if(d<=range+pos.r) near.push({p,d});
+    }
+    near.sort((a,b)=>a.d-b.d);
+    for(const {p} of near) {
+      if(full()) break;
+      if(p.spot && !p.poked) {
+        p.suction=(p.suction||0)+dt*state.options.suction;
+        if(p.suction>=.55) {p.poked=true;p.red=.8;collect(p,'pus',1.4);}
+      }
+      while(!full() && p.debris.length) {
+        const d=p.debris.shift();collect(p,d.kind,d.amount);
+      }
+    }
+    return near;
+  }
+  function workArea(x,y,tool,dt) {
+    const single=tool==='tweezers', range=radius(tool);
+    const batch=tool==='vacuum' ? vacuumArea(x,y,range,dt) : single ? (input.target ? [{p:input.target,d:0}] : []) : poresInRadius(x,y,range);
+    let stress=0, count=0;
+    for(const {p,d} of batch) {
+      if(tool==='vacuum' && full()) break;
+      if(p.extracted || input.used.has(p) || blocked(p)) continue;
+      const speed=(.86+.62*p.soft+.25*Number(p.poked))/(.67+.22*p.level+.3*portion(p,tool));
+      const power=state.options.suction;
+      if(single) {
+        const lift=Math.max(0,input.startY-y);
+        p.progress=Math.min(p.progress+dt*1.8,Math.max(p.progress,.09+lift*speed/36));
+      } else {
+        const pressure=Math.max(.22,1-.61*(d/range)**2);
+        const rate=tool==='vacuum' ? (.48+.27*power)*(.93+.22*Math.sin(p.progress*22)) : .99;
+        p.progress+=dt*speed*pressure*rate*(.85+.42*p.seed);
+      }
+      p.busy=true;
+      const strain=dt*(1-p.soft*.8)*(tool==='vacuum'?power*2:4);
+      stress=Math.max(strain,stress);
+      p.red=Math.min(1,p.red+strain*.16);
+      if(p.progress>=1) {
+        input.used.add(p);separate(p,tool);count++;
+        if(single) input.spent=true;
+      }
+    }
+    state.irritation+=stress;
+    if(count && performance.now()-(input.beepAt||0)>90) {beep(490+count*25,.04);input.beepAt=performance.now();}
+  }
+  let dmTimer = 2.5;
+
+  function update(dt) {
+    const x = input.x, y = input.y;
+    const zoom = state.view.zoom;
+    const tool = state.tool;
+
+    if (input.down && !state.done) {
+      if (tool === 'steam') {
+        const rad = 74 * zoom;
+        let active = false;
+        for (const it of poresInRadius(x, y, rad)) {
+          it.p.soft = Math.min(1, it.p.soft + dt * (0.35 + 0.25 * (1 - it.p.hard)));
+          active = true;
+        }
+        if (active && Math.random() < dt * 18) {
+          state.particles.push({
+            x: x + rand(-30, 30), y: y + rand(-20, 20),
+            vx: rand(-10, 10), vy: rand(-42, -18),
+            life: 1.1, max: 1.1, size: rand(10, 20),
+            color: 'rgba(255,255,255,0.75)', type: 'steam'
+          });
+        }
+      } else if (['press','vacuum','tweezers'].includes(tool)) {
+        workArea(x,y,tool,dt);
+      } else if (tool==='swab' || tool==='tissue') {
+        const rad=tool==='tissue'?58*zoom:18*zoom;
+        for(const p of state.pores) {
+          if(!p.debris.length) continue;
+          const pos=project(p);
+          if(pos.hidden || Math.hypot(x-pos.x,y-pos.y)>rad+pos.r) continue;
+          for(const d of p.debris) d.alpha-=dt*(tool==='tissue'?3.5:2.7);
+          const before=p.debris.length;
+          p.debris=p.debris.filter(d=>d.alpha>0);
+          if(before!==p.debris.length) dirty=true;
+        }
+      } else if (tool === 'toner') {
+        const rad = 58 * zoom;
+        for (const p of state.pores) {
+          if (!p.extracted) continue;
+          const s = project(p);
+          if (Math.hypot(s.x - x, s.y - y) <= rad) {
+            p.shrunk = Math.min(1, p.shrunk + dt * 0.9);
+            if (Math.random() < dt * 8) {
+              state.particles.push({
+                x: s.x + rand(-10, 10), y: s.y + rand(-10, 10),
+                vx: rand(-8, 8), vy: rand(-30, -12),
+                life: 0.7, max: 0.7, size: rand(2, 5), color: 'rgba(120,200,255,0.75)'
+              });
+            }
+          }
+        }
+        state.irritation = Math.max(0, state.irritation - dt * 18);
+      }
+    }
+
+    const active = (tool!=='vacuum'||(!full()&&nozzle)) && input.down && !state.done && !input.spent && ['press','tweezers','vacuum'].includes(tool);
+    const target = input.target;
+    if (active) {
+      const pt = tool==='tweezers' && target ? project(target) : input;
+      contact.x = pt.x; contact.y = pt.y; contact.tool = tool;
+      contact.lift = target?.progress || 0;
+    }
+    contact.force += ((active ? 1 : 0)-contact.force)*(1-Math.exp(-dt*(active ? 5 : 13)));
+    for (const p of state.pores) {
+      if(!p.busy) p.progress=Math.max(0,p.progress-dt*2);
+      p.busy=false;
+      for(const d of p.debris) d.age+=dt;
+      p.red = Math.max(0,p.red-dt*.066);
+    }
+    if(dirty) { dirty=false;refreshHUD();save(); }
+    $('irritationFill').style.width = Math.min(100,state.irritation)+'%';
+    $('irritationText').textContent = Math.min(100,Math.round(state.irritation))+'%';
+
+    // 鼻贴计时
+    const patch=state.patch;
+    if(patch?.sizing && !patch.handle && performance.now()>=patch.lockAt) patch.sizing=false;
+    if (patch && !patch.sizing) {
+      patch.t=(performance.now()-patch.lockAt)/1000;
+      if (!state.patch.ready && state.patch.t >= STRIP_WAIT) {
+        state.patch.ready = true;
+        toast('🩹 抓住右边粉色边缘向左撕！');
+        beep(700, 0.1);
+        refreshHUD();
+      }
+    }
+
+    // 全部清完兜底结算
+    if (!state.done && state.total > 0 && state.cleansed >= state.total && !state.pores.some(p=>p.debris.length) && !state.review && !state.patch) finish();
+
+    // 泛红封顶
+    state.irritation = Math.min(100, state.irritation);
+    if (state.irritation > 70 && Math.random() < dt * 1.5) addShake(0.25);
+    state.shake = Math.max(0, state.shake - dt * 1.6);
+
+    // 粒子
+    for (const q of state.particles) {
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      if (q.type !== 'steam') q.vy += 260 * dt;
+      q.life -= dt;
+    }
+    if (state.particles.length) {
+      state.particles = state.particles.filter((q) => q.life > 0);
+    }
+
+    // 自动弹幕
+    dmTimer -= dt;
+    if (dmTimer <= 0) {
+      dmTimer = 2.8 + Math.random() * 3.5;
+      if (state.heat > 300) spawnDanmaku(pick(DANMAKU_POOL), false);
+    }
+
+    input.dx = 0;
+    input.dy = 0;
+  }
+
+  /* ---------- 绘制 ---------- */
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    const zoom = state.view.zoom;
+    const ang = state.view.angle;
+    const sx = state.shake > 0 ? (Math.random() - 0.5) * 8 * state.shake : 0;
+    const sy = state.shake > 0 ? (Math.random() - 0.5) * 6 * state.shake : 0;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    const bg = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 2.2);
+    bg.addColorStop(0, 'rgba(255,255,255,0.55)');
+    bg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+
+    drawNose(ang, zoom);
+    drawPores(ang, zoom);
+    drawPatch();
+    drawParticles();
+    drawCursor();
+    ctx.restore();
+  }
+
+  // Cache the portrait; only resample the contact area during a gesture.
+  const texture = document.createElement('canvas');
+  const skin = document.createElement('canvas');
+  let skinKey = '';
+  function glow(c,x,y,w,h,color) {
+    c.save(); c.translate(x,y); c.scale(w,h);
+    const g=c.createRadialGradient(0,0,0,0,0,1);
+    g.addColorStop(0,color); g.addColorStop(1,color.slice(0,7)+'00');
+    c.fillStyle=g; c.fillRect(-1,-1,2,2); c.restore();
+  }
+  function portrait(ang,zoom) {
+    skin.width=canvas.width; skin.height=canvas.height;
+    texture.width=900; texture.height=1080;
+    const c=texture.getContext('2d',{willReadFrequently:true});
+    c.setTransform(3,0,0,3,450,540);
+    const path=(d,color,width)=>{
+      const shape=new Path2D(d);
+      if (width) { c.lineWidth=width; c.strokeStyle=color; c.stroke(shape); }
+      else { c.fillStyle=color; c.fill(shape); }
+      return shape;
+    };
+    const hair=['#42282a','#562f27','#302425','#8a7975'][state.customerIdx];
+    path('M-138 170 Q-140 -48 -104 -128 C-80 -202 80 -202 104 -128 Q140 -48 138 170Z',hair);
+    path('M-43 53 Q-39 128 -100 142 L100 142 Q39 128 43 53','#d08b72');
+    glow(c,0,104,55,40,'#723732b0');
+    if(head) {
+      const scale=R*zoom*DPR;
+      skin.getContext('2d').drawImage(texture,cx*DPR-1.5*scale,cy*DPR-1.8*scale,3*scale,3.6*scale);
+    }
+    const skinTone=c.createRadialGradient(-14,-47,9,0,-38,154);
+    skinTone.addColorStop(0,'#ffe1c7');skinTone.addColorStop(.62,['#f6bba4','#efb696','#dd9d78','#edb59d'][state.customerIdx]);skinTone.addColorStop(1,'#a45949');
+    const mask=path('M0 -138 C-84 -140 -107 -103 -94 -12 C-88 34 -72 54 -41 83 Q0 124 41 83 C72 54 88 34 94 -12 C107 -103 84 -140 0 -138Z',skinTone);
+    c.save(); c.clip(mask);
+    glow(c,-9,-99,69,37,'#fff7dd99');
+    glow(c,0,81,41,21,'#ffe3c4cc');glow(c,0,67,31,8,'#8c353461');
+    glow(c,0,21,37,13,'#84322ad9');glow(c,0,33,6,13,'#a15a434f');
+    for (const sign of [-1,1]) {
+      c.save();c.scale(sign,1);
+      glow(c,58,3,41,38,'#df605672');glow(c,49,-11,33,18,'#ffe1c6bb');
+      glow(c,38,-53,41,26,'#883b3597');glow(c,42,-46,28,13,'#ffe6c7cc');
+      path('M14 -67 Q46 -85 76 -63 Q53 -75 28 -64 Q16 -58 14 -67',hair+'cb');
+      path('M16 -42 Q41 -58 67 -44 Q40 -55 16 -42','#923e375e');
+      path('M16 -39 Q42 -27 73 -45 Q45 -22 16 -39','#482728');
+      for(let i=0;i<13;i++) {
+        const x=37+2.4*i, y=-34-.02*(x-43)**2;
+        path(`M${x} ${y} q4 2 8 ${-i*.38}`,hair,.48);
+      }
+      glow(c,16,-22,12,44,'#b2614f77');glow(c,24,9,12,14,'#943d34c0');
+      glow(c,22,6,10,11,'#ffd6b7ee');
+      path('M9 19 Q16 11 24 16 Q23 21 9 19','#773a31');
+      glow(c,17,17,8,3,'#482321');
+      path('M29 2 Q36 18 23 20 Q34 16 29 2','#9d493c9a');
+      c.restore();
+    }
+    glow(c,-2,-26,15,46,'#fff4d9cc');glow(c,0,12,19,13,'#e08d76');
+    glow(c,-2,1,22,17,'#ffd0ae');glow(c,-4,-2,12,8,'#fff3dadd');
+    path('M-37 50 C-20 49 -12 36 0 44 C12 36 20 49 37 50 Q0 65 -37 50','#b95c59');
+    path('M-37 50 Q0 58 37 50 C20 69 -20 69 -37 50','#de7d77');
+    path('M-37 50 Q-12 51 0 53 Q15 51 37 50 Q0 58 -37 50','#873835');
+    glow(c,-6,58,18,4,'#fff4de80');
+    let seed=77;
+    const random=()=> (seed=seed*16807%2147483647)/2147483647;
+    for(let i=0;i<18000;i++) {
+      const x=random()*190-95,y=random()*245-139,r=.12+random()*.43;
+      c.fillStyle=i%2?'#90402b19':'#ffffea30'; c.fillRect(x,y,r,r*.8);
+    }
+    c.restore();
+    path('M-105 -65 Q-93 -170 0 -162 Q110 -170 104 -64 Q88 -129 0 -130 Q-83 -133 -105 -65','#f7e9de');
+    // Rasterise front to back by scanline. Near samples hide folded far-side skin.
+    const out=skin.getContext('2d'), scale=DPR*R*zoom;
+    if(head) return head.render(texture,out,ang,cx*DPR,cy*DPR,scale);
+    if (!ang) {
+      out.drawImage(texture,DPR*cx-1.5*scale,DPR*cy-1.8*scale,3*scale,3.6*scale);
+      return;
+    }
+    const image=c.getImageData(0,0,900,1080), src=image.data;
+    const result=out.createImageData(skin.width,skin.height), dst=result.data;
+    const dir=Math.sign(ang), stride=skin.width;
+    for(let j=0;j<skin.height;j++) {
+      const y=(j-DPR*cy)/scale, row=Math.round(540+y*300);
+      if(row<0 || row>=1080) continue;
+      let edge=Math.round(DPR*cx+scale*yaw(-dir*1.5,y,ang));
+      for(let k=0;k<=240;k++) {
+        const x=dir*(k/80-1.5), end=Math.round(DPR*cx+scale*yaw(x,y,ang));
+        if((end-edge)*dir<=0) continue;
+        const count=(end-edge)*dir;
+        // Use the continuous surface slope: integer pixel widths produce stripes on turns.
+        const slope=(depth(x+.025,y)-depth(x-.025,y))/.05;
+        const light=Math.min(1.07,Math.max(.71,1+Math.sin(ang)*(.13*slope-.16*x)));
+        for(let l=0;l<count;l++,edge+=dir) {
+          if(edge<0 || edge>=stride) continue;
+          const col=Math.round(450+300*(x-dir*(1-l/count)/80));
+          if(col<0 || col>=900) continue;
+          const m=(row*900+col)*4,n=(j*stride+edge)*4;
+          dst[n]=src[m]*light;dst[n+1]=src[m+1]*light;dst[n+2]=src[m+2]*light;dst[n+3]=src[m+3];
+        }
+      }
+    }
+    out.putImageData(result,0,0);
+  }
+
+  function shiftAt(column) {
+    const d=(column-contact.x)/32;
+    const pull=['vacuum','tweezers'].includes(contact.tool);
+    return contact.force*Math.exp(-d*d*2)*(pull ? -5-8*contact.lift : 7);
+  }
+  function drawNose(ang,zoom) {
+    const key=[W,H,DPR,ang,zoom,state.customerIdx].join(':');
+    if (key!==skinKey) { portrait(ang,zoom); skinKey=key; }
+    ctx.drawImage(skin,0,0,W,H);
+    if (contact.force<.01) return;
+    const {x,y,force}=contact;
+    ctx.save();ctx.beginPath();ctx.arc(x,y,40,0,Math.PI*2);ctx.clip();
+    // Warp narrow vertical strips, fixing the outside edges on both sides.
+    for(let i=-40;i<40;i+=2) {
+      const h=shiftAt(x+i);
+      ctx.drawImage(skin,(x+i)*DPR,(y-48)*DPR,2*DPR,48*DPR,x+i,y-48,2.2,48+h+.3);
+      ctx.drawImage(skin,(x+i)*DPR,y*DPR,2*DPR,48*DPR,x+i,y+h,2.2,48-h);
+    }
+    ctx.globalAlpha=force;
+    const up=shiftAt(x)<0;
+    glow(ctx,x,y+(up?5:-5),34,22,'#9c382b9f');
+    glow(ctx,x,y+(up?-9:8),28,17,'#fff4d8ef');
+    ctx.restore();
+  }
+
+  function dot(c,x,y,r,color) {
+    c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+  }
+  function filament(x,y,width,h,loops,tip,lean) {
+    const curve=new Path2D();curve.moveTo(x,y);
+    let u=x,v=y;
+    const steps=Math.max(5,Math.ceil(loops*15));
+    for(let i=1;i<=steps;i++) {
+      const t=i/steps, a=t*loops*2*Math.PI, r=Math.min(5,h*.22)*Math.min(1,t*4)*Math.min(1,loops);
+      u=x+lean*t+r*Math.sin(a);v=y-h*t+r*(Math.cos(a)-1);
+      curve.lineTo(u,v);
+    }
+    ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=width*1.7;ctx.strokeStyle='#ab734b';ctx.stroke(curve);
+    const gel=ctx.createLinearGradient(x,y,x,y-Math.max(1,h));
+    gel.addColorStop(0,'#fff3cb');gel.addColorStop(.58,'#edb76a');gel.addColorStop(1,'#ffe6a6');
+    ctx.lineWidth=width*1.32;ctx.strokeStyle=gel;ctx.stroke(curve);
+    ctx.lineWidth=Math.max(.3,width*.33);ctx.strokeStyle='#fffce9cc';ctx.stroke(curve);
+    dot(ctx,u,v,width*.85,tip);
+  }
+  function drawPores() {
+    const above=[];
+    for(const p of state.pores) {
+      const s=project(p);
+      if(s.hidden) continue;
+      const x=s.x,y=s.y+shiftAt(x)*Math.max(0,1-Math.abs(s.y-contact.y)/48);
+      const r=s.r*(p.spot && p.poked ? .38:1);
+      if(p.red>.01) {
+        ctx.globalAlpha=p.red*(p.spot ? .84:.19);glow(ctx,x,y,r*4,r*4,'#de362688');ctx.globalAlpha=1;
+      }
+      if(p.spot && !p.poked) {
+        glow(ctx,x,y,r*2.4,r*2.2,'#bb3123ed');glow(ctx,x-1,y-2,r,r,'#ffc39a');
+        dot(ctx,x-1,y-2,r*.54,'#ffebbe');dot(ctx,x-2,y-3,r*.24,'#fff9ea');continue;
+      }
+      const size=p.extracted?r*(.55-.32*p.shrunk):r*(p.broken ? .73:1);
+      dot(ctx,x,y+size*.38,size*1.28,'#ffe4c295');
+      dot(ctx,x,y,size*1.22,p.extracted?'#ac625674':'#85493680');
+      if(!p.extracted) {
+        const tip=p.broken?'#b17a4c':p.soft>.48?'#89603e':'#40261f';
+        dot(ctx,x,y,size*.85,tip);dot(ctx,x-size*.25,y-size*.3,size*.27,'#ffe7c378');
+        if(p.progress>.01) above.push(()=>{
+          const press=state.tool==='press', vacuum=state.tool==='vacuum';
+          const lean=vacuum?(input.x-x)*p.progress*.84:press?(p.seed-.5)*14:0;
+          const loops=press?(p.broken ? .45:1.3+p.seed)*p.progress:0;
+          filament(x,y,size*(press&&!p.broken ? .86:1),heightOf(p),loops,tip,lean);
+        });
+      }
+      for(const d of p.debris) above.push(()=>{
+        const fall=Math.min(1,d.age*3.6);
+        ctx.save();ctx.translate(x,y);ctx.rotate(d.angle*fall);ctx.globalAlpha=d.alpha;
+        if(d.kind==='plug') {
+          const len=5+14*d.amount;
+          const recoil=d.snapped ? Math.sin(fall*Math.PI)*4:0;
+          if(fall<.8) {
+            ctx.strokeStyle='#fff2bf';ctx.lineWidth=Math.max(.22,r*(1-fall));ctx.beginPath();ctx.moveTo(0,0);
+            ctx.quadraticCurveTo(r*.52,-recoil,0,-fall*r*1.8-recoil);ctx.stroke();
+          }
+          filament(0,-fall*r*1.8-recoil,Math.min(r,2),len*(1-.58*fall),d.curl,'#96613b',fall*len*.32+d.lean*(1-fall));
+        } else {
+          const rad=(d.kind==='pus'?9:3.7)*(.2+.8*fall);
+          const color=d.kind==='pus'?'#ffdf92':'#ae3029';
+          dot(ctx,0,-rad,rad,color);dot(ctx,rad*.5,-rad*2,rad*.61,color);
+          glow(ctx,-rad*.25,-rad*1.3,rad*.75,rad*.7,'#ffffffbe');
+        }
+        ctx.restore();
+      });
+    }
+    above.forEach(paint=>paint());
+  }
+  function heightOf(p) {
+    const v=p.progress;
+    return (5+portion(p,state.tool)*14)*(state.tool==='vacuum'?v*v*(1+.07*Math.sin(35*v)):v);
+  }
+
+  function drawPatch() {
+    const a=state.patch;
+    if(!a) return;
+    const {x,y,w,h}=stripFrame(a),edge=a.edge*w;
+    ctx.save();ctx.translate(x,y);
+    ctx.save();ctx.beginPath();ctx.rect(-w,-2*h,w+edge,4*h);ctx.clip();ctx.scale(w,h);
+    const fabric=ctx.createLinearGradient(-1,0,1,0);
+    ['#e8d7ca','#fffaf4','#e3d2c2','#fff','#e4d2c6','#fffaf4','#ddc5b8'].forEach((c,i)=>fabric.addColorStop(i/6,c));
+    ctx.globalAlpha=a.sizing ? .66:Math.min(1,.79+.21*a.t/STRIP_WAIT);
+    ctx.fillStyle=fabric;ctx.fill(stripShape);ctx.clip(stripShape);
+    ctx.scale(1/w,1/h);ctx.strokeStyle='#a776592b';ctx.lineWidth=.55;
+    ctx.beginPath();for(let i=-w-h;i<w+h;i+=4){ctx.moveTo(i,-h);ctx.lineTo(i+h,h);ctx.moveTo(i,h);ctx.lineTo(i+h,-h);}ctx.stroke();ctx.restore();
+    if(a.edge<1) {
+      ctx.save();ctx.translate(edge,0);ctx.transform(-.57,-.48,0,.89,0,0);
+      ctx.beginPath();ctx.rect(0,-2*h,w-edge,4*h);ctx.clip();
+      ctx.save();ctx.translate(-edge,0);ctx.scale(w,h);ctx.fillStyle='#e2c6b2';ctx.fill(stripShape);ctx.restore();
+      for(const q of a.items) {
+        const u=q.u*w-edge,v=q.v*h;
+        ctx.strokeStyle='#ffedba';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo(u,v-5*q.amount);ctx.stroke();
+        dot(ctx,u,v-5*q.amount,1.3,'#674029');
+      }
+      ctx.restore();
+      for(const q of a.items) {
+        const gap=q.u*w-edge;
+        if(gap>21) continue;
+        const v=q.v*h;
+        ctx.lineWidth=2.4-gap*.1;ctx.strokeStyle='#ffedbde0';ctx.beginPath();
+        ctx.moveTo(edge+gap,v);ctx.quadraticCurveTo(edge,v+gap*.21,edge-.57*gap,.89*v-.48*gap);ctx.stroke();
+      }
+    }
+    ctx.fillStyle='#ed5983';ctx.fillRect(edge-5,-h*.42,10,h*.84);
+    ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.fillStyle='#673830';
+    if(a.sizing) {
+      for(const sign of [-1,1]) {
+        dot(ctx,w*sign,0,15,'#fff');dot(ctx,w*sign,0,13,'#dc4879');
+        ctx.fillStyle='white';ctx.fillText('↔',w*sign,4);
+      }
+      ctx.fillStyle='#673830';ctx.fillText('✥ 移动',0,4);
+    }
+    ctx.fillText(a.sizing?(a.handle?'拉两端调宽':`可调整 ${Math.max(0,(a.lockAt-performance.now())/1000).toFixed(1)}s`):a.ready?'← 从粉色边缘撕开':`晾干 ${(STRIP_WAIT-a.t).toFixed(1)}s`,0,-h-10);
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    for (const q of state.particles) {
+      const a = Math.max(0, q.life / q.max);
+      ctx.save();
+      ctx.globalAlpha = q.type === 'steam' ? a * 0.6 : a;
+      ctx.fillStyle = q.color;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, q.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawVacuum(x,y) {
+    fitNozzle(x,y);
+    const {nx,ny,nz}=nozzle||{nx:0,ny:0,nz:1};
+    const r=radius('vacuum'), angle=Math.atan2(ny,nx), short=r*Math.max(.51,nz);
+    const dx=nx*37,dy=-Math.min(86,y-15)+ny*10;
+    const w=Math.min(39,r*.68),level=state.tank.length/state.capacity;
+    ctx.save();ctx.translate(x,y);
+    const rim=new Path2D();rim.ellipse(0,0,short,r,angle,0,Math.PI*2);
+    ctx.fillStyle='#b8f3ff33';ctx.fill(rim);ctx.lineWidth=6;ctx.strokeStyle='#56332644';ctx.stroke(rim);
+    ctx.lineWidth=3;ctx.strokeStyle=nozzle?'#defcff':'#ffabb1';ctx.stroke(rim);
+    const glass=ctx.createLinearGradient(-r,0,r,0);
+    ['#3d67799c','#e1fbff90','#b4f5ff0a','#c5f9ff55','#4b687bb0'].forEach((v,i)=>glass.addColorStop(i/4,v));
+    const half=Math.hypot(short*Math.cos(angle),r*Math.sin(angle));
+    ctx.fillStyle=glass;ctx.beginPath();ctx.moveTo(-half,0);ctx.lineTo(dx-w,dy);ctx.lineTo(dx+w,dy);ctx.lineTo(half,0);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#466579d9';ctx.beginPath();ctx.roundRect(dx-w-3,dy-12,2*w+6,14,5);ctx.fill();
+    ctx.fillStyle='#d5f6ff';ctx.fillRect(dx-w,dy-5,w*2,2);
+    ctx.fillStyle='#dffbff92';ctx.strokeStyle='#f2fdff';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.roundRect(dx-w,dy,w*2,39,8);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#daae69b0';ctx.fillRect(dx-w+3,dy+36-33*level,2*w-6,33*level);
+    const now=performance.now();
+    for(const [i,q] of state.tank.entries()) {
+      const t=Math.min(1,(now-q.at)/360), u=dx+(q.seed-.5)*(2*w-9), v=dy+34-30*(i+1)/state.capacity;
+      const px=(q.x-x)*(1-t)+u*t,py=(q.y-y)*(1-t)+v*t-10*Math.sin(t*Math.PI);
+      dot(ctx,px,py,q.kind==='pus'?3.6:1.5,q.kind==='blood'?'#a54232':q.kind==='pus'?'#fff0a6':'#996032');
+      if(q.kind==='plug')dot(ctx,px,py+1.4,1.1,'#ffdfa0');
+    }
+    ctx.restore();
+  }
+  function drawCursor() {
+    if ((!input.inside && !input.down) || state.done) return;
+    const t = TOOLS.find((x) => x.id === state.tool);
+    if (!t) return;
+    const zoom = state.view.zoom;
+    if (['press','vacuum','tweezers'].includes(t.id)) {
+      const p=input.down ? input.target : nearestPore(input.x,input.y,2.5);
+      const pos=t.id==='tweezers' && p ? project(p) : input;
+      const f=input.down && !input.spent ? contact.force : 0;
+      const h=p ? heightOf(p) : 0;
+      const x=pos.x, y=pos.y+(input.down ? shiftAt(pos.x) : 0);
+      ctx.save();ctx.translate(x,y);ctx.lineCap='round';
+      if (t.id==='vacuum') {
+        ctx.restore();drawVacuum(pos.x,pos.y);ctx.save();
+      } else for(const side of [-1,1]) {
+        ctx.save();ctx.scale(side,1);
+        const pinch=t.id==='tweezers';
+        const gap=pinch ? (p?.r || 4)*.78+8*(1-Math.min(1,f*2) ) : radius(t.id)+6-10*f;
+        ctx.translate(gap,pinch?-h:0);
+        ctx.rotate(pinch ? .29 : .96);
+        const metal=ctx.createLinearGradient(-6,0,6,0);
+        ['#536477','#fafcff','#b9c9d3','#6a7889'].forEach((v,i)=>metal.addColorStop(i/3,v));
+        ctx.fillStyle=metal;
+        ctx.fill(new Path2D(pinch?'M-1 2 L-5 -78 L6 -78 L3 -10 L1 2Z':'M-4 0 L-6 -68 L6 -68 L4 0Z'));
+        if(!pinch) {
+          ctx.fillStyle='#fff4ee';ctx.beginPath();ctx.ellipse(0,0,10,6,0,0,7);ctx.fill();
+          glow(ctx,0,2,10,6,'#cc937a99');
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+      if(input.down && p && !input.spent && t.id!=='vacuum') {
+        const radius=Math.min(78,W*.178,H*.185), lx=x<cx?W-radius-9:radius+9, ly=radius+46;
+        const crop=radius/2.15;
+        ctx.save();ctx.beginPath();ctx.arc(lx,ly,radius,0,Math.PI*2);ctx.clip();
+        ctx.drawImage(canvas,(x-crop)*DPR,(y-17-crop)*DPR,2*crop*DPR,2*crop*DPR,lx-radius,ly-radius,2*radius,2*radius);
+        ctx.lineWidth=6;ctx.strokeStyle='white';ctx.stroke();ctx.restore();
+        const label=`余 ${Math.round(100*p.remaining/p.mass)}% · 本次 ${input.used.size} 颗`;
+        ctx.fillStyle='#503440df';ctx.fillRect(lx-55,ly+radius+4,110,22);
+        ctx.fillStyle='#fff';ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillText(label,lx,ly+radius+19);
+      }
+      return;
+    }
+    if(t.id==='strip' && state.patch) return;
+    ctx.save();ctx.translate(input.x,input.y);ctx.rotate(-.32);
+    ctx.globalAlpha=input.down ? .76:.6;
+    ctx.shadowColor='#653c3255';ctx.shadowBlur=6;
+    if(t.id==='tissue' || t.id==='steam') {
+      const towel=t.id==='steam';
+      ctx.scale(zoom,zoom);ctx.fillStyle=towel?'#f8d8ca':'#fffdfa';
+      ctx.beginPath();ctx.roundRect(-55,-39,110,78,towel?18:4);ctx.fill();
+      ctx.shadowBlur=0;ctx.strokeStyle=towel?'#ce9b86':'#c0cedd';
+      ctx.stroke(new Path2D('M-49 -32 H49 V32 H-49Z M-48 24 H48'));
+      if(!towel) {ctx.fillStyle='#d7e0e9';ctx.fill(new Path2D('M30 -39 L55 -15 L30 -15Z'));}
+      else for(let i=-43;i<46;i+=5) ctx.fillRect(i,-28,1,48);
+    } else if(t.id==='swab' || t.id==='needle') {
+      ctx.rotate(.98);ctx.fillStyle='#8597aa';
+      ctx.fill(new Path2D('M0 0 L-3 -45 H3 Z'));ctx.fillRect(-4,-100,8,58);
+      ctx.fillStyle='#fafafa';ctx.fillRect(-2,-99,2,55);
+      if(t.id==='swab') {ctx.fillStyle='#fffaf0';ctx.beginPath();ctx.ellipse(0,-3,12*zoom,20*zoom,0,0,7);ctx.fill();}
+    } else if(t.id==='toner') {
+      ctx.fillStyle='#89dbff';ctx.fill(new Path2D('M0 -35 Q-34 8 0 9 Q34 8 0 -35'));
+      glow(ctx,-6,-8,7,10,'#ffffff');
+    } else {
+      ctx.fillStyle='#fff';ctx.scale(60,30);ctx.fill(stripShape);
+    }
+    ctx.restore();
+  }
+
+  /* ---------- 反馈 ---------- */
+  function burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(40, 180);
+      state.particles.push({
+        x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+        life: rand(0.5, 0.9), max: 0.9, size: rand(2, 5), color: color
+      });
+    }
+  }
+
+  function addShake(v) { state.shake = Math.max(state.shake, v); }
+
+  function toast(msg) {
+    const wrap = $('toastWrap');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    wrap.appendChild(el);
+    while (wrap.children.length > 3) wrap.removeChild(wrap.firstChild);
+    setTimeout(() => {
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 320);
+    }, 1500);
+  }
+
+  let tipTimer = 0;
+  function showTip(text, ms) {
+    const el = $('tutorialTip');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => el.classList.remove('show'), ms || 2500);
+  }
+
+  function spawnDanmaku(text, self) {
+    const layer = $('danmakuLayer');
+    if (!layer) return;
+    if (layer.children.length > 14) layer.removeChild(layer.firstChild);
+    const el = document.createElement('div');
+    el.className = 'danmaku' + (self ? ' self' : '');
+    el.textContent = text;
+    el.style.top = (8 + Math.random() * 55) + '%';
+    el.style.setProperty('--dist', (W + 400) + 'px');
+    el.style.animationDuration = (5.5 + Math.random() * 3) + 's';
+    layer.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+  }
+
+  /* ---------- 音效 ---------- */
+  let audioCtx = null;
+  function beep(freq, dur, type) {
+    if (!state.soundOn) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type || 'sine';
+      o.frequency.value = freq;
+      g.gain.value = 0.06;
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      o.start();
+      o.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  /* ---------- HUD ---------- */
+  function refreshHUD() {
+    $('heatNum').textContent = Math.round(state.heat);
+    $('heatFill').style.width = Math.min(100, (state.heat / HEAT_MAX) * 100) + '%';
+
+    const next = TOOLS.find((t) => t.unlock > state.heat);
+    $('nextUnlock').textContent = next
+      ? '下一档：' + next.name + ' @ ' + next.unlock
+      : '全部工具已解锁 🎉';
+
+    const residue=state.pores.filter(p=>p.debris.length).length;
+    $('progressText').textContent = `${state.cleansed}/${state.total} · 待擦 ${residue}`;
+    if(residue && state.cleansed===state.total) $('hintBar').textContent='最后一步：用纸巾擦净残留';
+    $('irritationFill').style.width = Math.min(100, state.irritation) + '%';
+    $('irritationText').textContent = Math.round(state.irritation) + '%';
+    $('viewerNum').textContent = (60 + Math.floor(state.heat / 12)).toLocaleString();
+    $('soundBtn').textContent = state.soundOn ? '🔊' : '🔇';
+
+    const fb = $('followBtn');
+    fb.disabled = state.followed;
+    fb.classList.toggle('done', state.followed);
+    fb.querySelector('.act-txt').textContent = state.followed ? '已关注' : '关注主播';
+
+    tankLabel();
+    renderTools();
+    renderCustomers();
+    renderOptions();
+    updateHeatMarks();
+  }
+
+  function renderTools() {
+    $('toolGrid').innerHTML = TOOLS.map((t) => {
+      const locked = state.heat < t.unlock;
+      const active = state.tool === t.id && !locked;
+      const isNew = !locked && t.unlock > 0 && state.seenTools.indexOf(t.id) < 0;
+      return '<button class="tool-btn' + (active ? ' active' : '') + (locked ? ' locked' : '') + '" data-tool="' + t.id + '">'
+        + (isNew ? '<span class="t-badge">NEW</span>' : '')
+        + '<span class="t-ico">' + t.ico + '</span>'
+        + '<span class="t-name">' + t.name + '</span>'
+        + '<span class="t-state">' + (locked ? '🔒 ' + t.unlock : (active ? '使用中' : '可用')) + '</span>'
+        + '</button>';
+    }).join('');
+  }
+
+  function renderCustomers() {
+    $('customerRow').innerHTML = CUSTOMERS.map((c, i) => {
+      const locked = state.heat < c.unlock;
+      return '<button class="customer-btn' + (i === state.customerIdx ? ' active' : '') + (locked ? ' locked' : '') + '" data-cust="' + i + '">'
+        + '<span class="c-ava">' + c.ico + '</span>'
+        + '<span class="c-name">' + c.name + '</span>'
+        + '<span class="c-tag">' + (locked ? '🔒 ' + c.unlock : c.tag) + '</span>'
+        + '<span class="c-stars">' + c.stars + '</span>'
+        + '</button>';
+    }).join('');
+  }
+
+  function renderOptions() {
+    const box = $('toolOptions');
+    const t = TOOLS.find((x) => x.id === state.tool);
+    if (!t) { box.innerHTML = ''; return; }
+    let html = '<div class="opt-title">' + t.ico + ' ' + t.name + '</div><div>' + t.tip + '</div>';
+    if (t.id === 'vacuum') {
+      const p = state.options.suction || 2;
+      html += '<div class="opt-row">'
+        + [1, 2, 3].map((n) => '<button class="opt-btn' + (p === n ? ' active' : '') + '" data-suction="' + n + '">' + ['弱档', '标准', '强效'][n - 1] + '</button>').join('')
+        + '</div>';
+      html += '<div class="opt-note">'
+        + (p === 3 ? '强效吸力最猛，但很伤皮肤，泛红会飙升'
+          : p === 2 ? '标准档位，平衡吸力和皮肤负担'
+          : '弱档最温和，适合敏感肌')
+        + '</div>';
+    }
+    if (t.id === 'press') html += '<div class="opt-note">角栓越硬越要先热敷，干挤容易泛红</div>';
+    if (t.id === 'tweezers') html += '<div class="opt-note">按住黑头后慢慢往上拖，蒸软后能拔出一整根</div>';
+    if (t.id === 'strip') html += '<div class="opt-note">' + (state.patch ? (state.patch.ready ? '从右边向左撕开' : '停手 2 秒后固定，再晾干 2.5 秒') : '点击鼻头贴上鼻贴') + '</div>';
+    box.innerHTML = html;
+  }
+
+  function updateHeatMarks() {
+    $('heatMarks').innerHTML = TOOLS
+      .filter((t) => t.unlock > 0 && t.unlock < HEAT_MAX)
+      .map((t) => {
+        const pct = Math.min(100, (t.unlock / HEAT_MAX) * 100);
+        return '<i class="heat-mark' + (state.heat >= t.unlock ? ' reached' : '') + '" style="left:' + pct + '%"></i>';
+      }).join('');
+  }
+
+  /* ---------- 热度与解锁 ---------- */
+  function addHeat(n, msg) {
+    const before = state.heat;
+    state.heat += n;
+    const newly = TOOLS.filter((t) => t.unlock > before && t.unlock <= state.heat);
+    refreshHUD();
+    if (msg) toast(msg);
+    if (newly.length) {
+      const t = newly[newly.length - 1];
+      $('unlockToolName').textContent = t.ico + ' ' + t.name;
+      $('unlockToolDesc').textContent = t.tip;
+      $('unlockModal').hidden = false;
+      const banner = $('unlockBanner');
+      banner.textContent = '✨ 解锁 ' + t.ico + ' ' + t.name + '！';
+      banner.classList.add('show');
+      setTimeout(() => banner.classList.remove('show'), 1800);
+      beep(880, 0.12);
+      setTimeout(() => beep(1180, 0.16), 120);
+    }
+    save();
+  }
+
+  /* ---------- 结算 ---------- */
+  function finish() {
+    if (state.done) return;
+    state.done = true;
+    const total = state.total || 1;
+    const rootRatio = state.roots / total;
+    let stars = 3;
+    if (state.irritation > 50 || rootRatio < 0.45) stars = 2;
+    if (state.irritation > 85 || rootRatio < 0.18) stars = 1;
+    const reward = 200 + stars * 150;
+    state.heat += reward;
+    const c = CUSTOMERS[state.customerIdx];
+    $('resultStars').textContent = ['⭐☆☆', '⭐⭐☆', '⭐⭐⭐'][stars - 1];
+    $('resultTitle').textContent = stars === 3 ? '焕然一新！' : stars === 2 ? '清理完成～' : '勉强清理完了…';
+    $('resultStats').innerHTML =
+      '<div class="stat">清理黑头<b>' + state.cleansed + ' / ' + state.total + '</b></div>'
+      + '<div class="stat">拔出完整的根<b>' + state.roots + ' 个</b></div>'
+      + '<div class="stat">皮肤泛红<b>' + Math.round(state.irritation) + '%</b></div>'
+      + '<div class="stat">顾客<b>' + c.name + ' · ' + c.tag + '</b></div>';
+    $('resultHeat').textContent = '🔥 直播间热度 +' + reward + '（当前 ' + state.heat + '）';
+    $('resultModal').hidden = false;
+    beep(660, 0.1);
+    setTimeout(() => beep(880, 0.14), 120);
+    save();
+    refreshHUD();
+  }
+
+  /* ---------- 工具选择 ---------- */
+  function selectTool(id) {
+    const t = TOOLS.find((x) => x.id === id);
+    if (!t) return;
+    if (state.heat < t.unlock) { toast('🔒 热度达到 ' + t.unlock + ' 解锁「' + t.name + '」'); return; }
+    release();
+    if(state.patch && id==='strip') return;
+    state.tool = id;
+    state.patch = null;
+    if(id==='strip') {state.view.angle=0;state.view.zoom=1;}
+    if (state.seenTools.indexOf(id) < 0) state.seenTools.push(id);
+    beep(660, 0.04);
+    $('hintBar').textContent = t.ico + ' ' + t.name + '：' + t.tip;
+    refreshHUD();
+    showTip(t.ico + ' ' + t.name + '：' + t.tip, 2200);
+    save();
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  function bindEvents() {
+    window.addEventListener('blur',release);
+    document.querySelector('.view-ctrls').addEventListener('click',e=>{
+      if(state.patch) { e.stopPropagation();toast('请先撕完鼻贴'); }
+    },true);
+    $('recipe').onsubmit = e => { e.preventDefault(); startCustomer(state.customerIdx); };
+    $('toolGrid').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tool-btn');
+      if (btn) selectTool(btn.dataset.tool);
+    });
+
+    $('toolOptions').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-suction]');
+      if (!btn) return;
+      state.options.suction = Number(btn.dataset.suction);
+      beep(560, 0.04);
+      refreshHUD();
+    });
+
+    $('customerRow').addEventListener('click', (e) => {
+      const btn = e.target.closest('.customer-btn');
+      if (!btn) return;
+      const i = Number(btn.dataset.cust);
+      const c = CUSTOMERS[i];
+      if (state.heat < c.unlock) { toast('🔒 热度达到 ' + c.unlock + ' 解锁 ' + c.name); return; }
+      if (i === state.customerIdx && !state.done) { toast('正在护理这位顾客哦'); return; }
+      startCustomer(i);
+    });
+
+    $('followBtn').addEventListener('click', () => {
+      if (state.followed) return;
+      state.followed = true;
+      addHeat(1500, '➕ 关注了主播，热度 +1500');
+      spawnDanmaku('主播我关注啦，快上镊子！', true);
+    });
+
+    $('likeBtn').addEventListener('click', () => {
+      addHeat(15, null);
+      spawnDanmaku(pick(['这手法绝了', '看着好解压', '点赞点赞', '爽！']), true);
+    });
+
+    $('commentBtn').addEventListener('click', () => {
+      const text = pick(DANMAKU_POOL);
+      addHeat(100, '💬 评论：' + text);
+      spawnDanmaku(text, true);
+    });
+
+    $('shareBtn').addEventListener('click', () => {
+      addHeat(600, '🔗 分享直播间，热度 +600');
+      spawnDanmaku('分享给闺蜜一起看！', true);
+    });
+
+    $('resetBtn').addEventListener('click', () => {
+      if (!window.confirm('确定要重置直播进度吗？热度、解锁和关注都会清空。')) return;
+      state.heat = 200;
+      state.followed = false;
+      state.seenTools = [];
+      state.tool = 'steam';
+      save();
+      startCustomer(0);
+      refreshHUD();
+      toast('已重置直播进度');
+    });
+
+    $('rotLeft').addEventListener('click', () => { state.view.angle = Math.max(-0.6, state.view.angle - 0.14); });
+    $('rotRight').addEventListener('click', () => { state.view.angle = Math.min(0.6, state.view.angle + 0.14); });
+    $('rotReset').addEventListener('click', () => { state.view.angle = 0; state.view.zoom = 1; });
+    $('zoomIn').addEventListener('click', () => { state.view.zoom = Math.min(1.6, state.view.zoom + 0.12); });
+    $('zoomOut').addEventListener('click', () => { state.view.zoom = Math.max(0.8, state.view.zoom - 0.12); });
+
+    $('soundBtn').addEventListener('click', () => {
+      state.soundOn = !state.soundOn;
+      refreshHUD();
+      save();
+      if (state.soundOn) beep(700, 0.06);
+    });
+
+    $('helpBtn').addEventListener('click', () => { $('helpModal').hidden = false; });
+    $('helpOk').addEventListener('click', () => { $('helpModal').hidden = true; });
+    $('unlockOk').addEventListener('click', () => { $('unlockModal').hidden = true; });
+
+    $('retryCustomer').addEventListener('click', () => {
+      $('resultModal').hidden = true;
+      startCustomer(state.customerIdx);
+    });
+
+    $('nextCustomer').addEventListener('click', () => {
+      const next = state.customerIdx + 1;
+      if (next >= CUSTOMERS.length) { toast('所有顾客都护理完啦！'); $('resultModal').hidden = true; return; }
+      if (state.heat < CUSTOMERS[next].unlock) {
+        toast('热度达到 ' + CUSTOMERS[next].unlock + ' 解锁 ' + CUSTOMERS[next].name);
+        return;
+      }
+      $('resultModal').hidden = true;
+      startCustomer(next);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        $('helpModal').hidden = true;
+        $('unlockModal').hidden = true;
+      }
+    });
+  }
+
+  /* ---------- 主循环 ---------- */
+  let lastTs = 0;
+  function loop(ts) {
+    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+    lastTs = ts;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function init() {
+    resize();
+    bindEvents();
+    const idx = state.customerIdx >= 0 && state.customerIdx < CUSTOMERS.length ? state.customerIdx : 0;
+    startCustomer(idx);
+    selectTool('steam');
+    refreshHUD();
+    showTip('欢迎来到孔孔诊所！先选热敷毛巾，按住黑头附近蒸一蒸～', 3500);
+    requestAnimationFrame(loop);
+  }
+
+  window.__bhDebug = { head, state: state, project: project, input: input, extract: extractPore, finish: finish };
+  init();
+})();
