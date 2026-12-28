@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#ffeef3" />
   <title>孔孔诊所 · 拔黑头直播间</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
 <div id="app">
@@ -39,6 +39,12 @@
   <main class="main">
     <section class="stage" id="stage">
       <canvas id="game" aria-label="拔黑头游戏区域"></canvas>
+      <button id="paper" hidden></button>
+      <section id="inspect" hidden>
+        <div id="stripCount"></div>
+        <canvas id="sample" width="760" height="480" aria-label="左右旋转，上下倾斜观察样本"></canvas>
+        <div>左右旋转 · 上下倾斜 <button id="inspectClose">继续护理</button></div>
+      </section>
       <button id="tank" hidden></button>
       <div class="stage-top">
         <div class="viewers">👀 <span id="viewerNum">0</span> 人在看</div>
@@ -120,14 +126,6 @@
     </aside>
   </main>
 
-  <div class="modal" id="inspect" hidden>
-    <section class="modal-card">
-      <h2>鼻贴观察台</h2><p id="stripCount"></p>
-      <canvas id="sample" width="760" height="480" aria-label="鼻贴样本，拖动旋转"></canvas>
-      <p>左右拖动旋转 · 上下拖动倾斜</p>
-      <button class="primary-btn" id="inspectClose">返回护理</button>
-    </section>
-  </div>
   <div class="modal" id="unlockModal" hidden>
     <div class="modal-card unlock-card">
       <div class="modal-spark">✨🔓✨</div>
@@ -158,7 +156,7 @@
         <li>长角栓会断裂，松手再处理剩余部分。白尖痘可用净肤仪吸取，或点破擦净后再挤。</li>
         <li>🔧 选择工具后，在面部 T 区和下巴<strong>按住 / 拖动</strong>操作。</li>
         <li>♨️ 先用<strong>热敷毛巾</strong>蒸软角栓，挤起来不疼、不容易断。</li>
-        <li>👆 <strong>挤压棒</strong>按住黑头别松手；🪝 <strong>镊子</strong>按住后慢慢往上拉能拔出完整的根。</li>
+        <li>🤏 <strong>双指</strong>按住挤出一小片；◎ <strong>圆环按压棒</strong>对准单颗黑头或白尖痘下压；🪝 <strong>镊子</strong>按住后慢慢往上拉能拔出完整的根。</li>
         <li>🌀 <strong>负压净肤仪</strong>可吸角栓、白尖痘、脓液和血迹，满仓后点左下角清倒。</li>
         <li>🩹 <strong>鼻贴</strong>拖中央移动，拖两端调宽。停手 2 秒后固定，晾干 2.5 秒，从右向左撕开。</li>
         <li>🧽 拔完用<strong>纸巾或棉签</strong>擦干净残渣，全部擦净才结算，再用<strong>收敛水</strong>缩小毛孔、退红。</li>
@@ -169,7 +167,8 @@
   </div>
 </div>
 <script src="vendor/build/three.min.js"></script>
-<script src="head.js?v=4"></script>
-<script src="game.js?v=4"></script>
+<script src="head.js?v=5"></script>
+<script src="instruments.js?v=5"></script>
+<script src="game.js?v=5"></script>
 </body>
 </html>

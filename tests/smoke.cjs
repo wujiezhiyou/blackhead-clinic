@@ -67,7 +67,7 @@ const URL_UNDER_TEST = process.env.BH_URL || 'http://127.0.0.1:8123/index.html';
   await page.mouse.up();
   console.log('STEAM soft=', await page.evaluate(() => Math.max(...window.__bhDebug.state.pores.map(q => q.soft)).toFixed(2)));
 
-  // --- 挤压棒 ---
+  // --- 双指挤压 ---
   await pickTool('press');
   p = await getPore();
   const before = await page.evaluate(() => window.__bhDebug.state.cleansed);
@@ -100,14 +100,14 @@ const URL_UNDER_TEST = process.env.BH_URL || 'http://127.0.0.1:8123/index.html';
   console.log('STRIP placed', await page.evaluate(() => !!window.__bhDebug.state.patch));
   const beforeStrip = await page.evaluate(() => window.__bhDebug.state.cleansed);
   await page.waitForFunction(()=>window.__bhDebug.state.patch.ready);
-  const span=.56*Math.min(stg.width*.42,stg.height*.345);
+  const span=.34*Math.min(stg.width*.42,stg.height*.345);
   await page.mouse.move(cxs+span,cys);
   await page.mouse.down();await page.mouse.move(cxs-span-4,cys,{steps:12});await page.mouse.up();
   await page.click('#inspectClose');
   await page.waitForTimeout(300);
   console.log('STRIP cleansed', beforeStrip, '->', await page.evaluate(() => window.__bhDebug.state.cleansed), 'patch=', await page.evaluate(() => !!window.__bhDebug.state.patch));
 
-  // --- 吸黑头仪 ---
+  // --- 负压净肤仪 ---
   await pickTool('vacuum');
   await page.click('[data-suction="3"]');
   const beforeVac = await page.evaluate(() => window.__bhDebug.state.cleansed);
@@ -135,7 +135,7 @@ const URL_UNDER_TEST = process.env.BH_URL || 'http://127.0.0.1:8123/index.html';
   // --- 结算：直接标记剩余毛孔为已清 ---
   await page.evaluate(() => {
     const d = window.__bhDebug;
-    d.state.pores[0].debris.push({kind:'pus',alpha:1,age:1,angle:0});
+    d.state.pores[0].debris.push({kind:'pus',amount:1.4,alpha:1,age:1,angle:0});
     d.state.pores.slice().forEach(q => { if (!q.extracted) d.extract(q, 'root'); });
   });
   await page.waitForTimeout(300);
@@ -150,6 +150,8 @@ const URL_UNDER_TEST = process.env.BH_URL || 'http://127.0.0.1:8123/index.html';
     if(!pt) break;
     await page.mouse.move(...pt);await page.mouse.down();await page.waitForTimeout(550);await page.mouse.up();
   }
+  console.log('END',await page.evaluate(()=>{const s=window.__bhDebug.state;return [s.tool,s.stains.length,s.cleansed,s.total,s.done,s.review?.length,s.pores.filter(q=>q.debris.length).length]}));
+  await page.waitForSelector('#stage #inspectClose',{timeout:3000});await page.click('#inspectClose');
   await page.waitForSelector('#resultModal',{timeout:3000});
   console.log('RESULT visible', await page.locator('#resultModal').isVisible(), await page.locator('#resultTitle').innerText());
   console.log('RESULT stats', (await page.locator('#resultStats').innerText()).replace(/\n/g, ' | '));

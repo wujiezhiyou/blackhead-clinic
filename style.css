@@ -602,8 +602,11 @@ button { font-family: inherit; cursor: pointer; }
 .stage.working :is(.danmaku-layer,.tutorial-tip,.hint-bar) { visibility:hidden }
 .stage.working :is(.unlock-banner,.stage-top) { visibility:hidden }
 .stage.working .toast-wrap { top:5px } .stage.working .toast:not(:last-child) { display:none }
-#sample { width:100%; display:block; background:radial-gradient(#806359,#3a2b34); border-radius:18px; touch-action:none; cursor:grab }
-#inspect .modal-card {width:min(520px,95vw); text-align:center; max-height:95vh;overflow:auto}
+#inspect:not([hidden]) {position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;align-items:center;justify-content:center;color:white;font-size:13px;font-weight:600;text-shadow:0 1px 3px #371627;background:#31162772;backdrop-filter:blur(3px)}
+#sample {width:min(100%,590px);min-height:0;object-fit:contain;touch-action:none;cursor:grab;filter:drop-shadow(0 10px 10px #30161b66)}
+#inspectClose,#paper {background:#ab345e;color:white;border-radius:20px;padding:9px 13px;font-weight:600}
+#paper {position:absolute;bottom:56px;left:9px;z-index:7;font-size:12px}
+.stage:has(#inspect:not([hidden])) :is(.hint-bar,.view-ctrls,.tutorial-tip,.danmaku-layer,.toast-wrap){visibility:hidden}
 #tank { position:absolute;left:7px;bottom:11px;z-index:6;padding:8px 7px;border-radius:13px;background:#285766;color:white;font:bold 11px sans-serif }
 #tank.full { background:#b33956 }
 @media(max-width:375px){#tank{bottom:98px}}
